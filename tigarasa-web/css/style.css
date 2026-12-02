@@ -437,6 +437,21 @@ a { color: inherit; text-decoration: none; }
 .cta:active { background: var(--coral-dark); }
 .cta.block { width: 100%; height: 52px; border-radius: 10px; font-size: 15px; }
 .cta.teal { background: var(--teal); }
+.welcome #welcome-text { white-space: normal; overflow: visible; line-height: 1.5; }
+.visit-panel { margin: clamp(12px, 5vh, 54px) auto; width: min(100%, 28rem); background: white; border: 1px solid var(--border-subtle); border-radius: 16px; padding: clamp(20px, 6vw, 36px); color: var(--navy); box-shadow: 0 6px 22px rgba(28,47,63,.06); }
+.visit-receipt { border-top: 4px solid var(--teal); }
+.visit-mark { display: inline-grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; color: #236965; background: #e4f2ef; }
+.visit-mark svg { width: 28px; height: 28px; }
+.visit-panel h1 { margin: 20px 0 10px; font-size: clamp(1.45rem, 6vw, 1.9rem); line-height: 1.15; }
+.visit-panel p, .visit-panel aside { line-height: 1.55; font-size: 1rem; }
+.visit-panel aside { margin-top: 18px; padding-left: 12px; border-left: 3px solid var(--teal); }
+.visit-panel footer { margin-top: 24px; padding-top: 20px; border-top: 1px dashed #b3c6c2; }
+.visit-panel .cta { min-height: 44px; background: #236965; }
+.visit-panel .cta:focus-visible { outline: 3px solid var(--navy); outline-offset: 3px; }
+@media (prefers-reduced-motion: no-preference) {
+  .visit-panel .cta { transition: transform 120ms ease-out; }
+  .visit-panel .cta:active { transform: scale(.98); }
+}
 .cta.navy { background: var(--navy); }
 .cta[disabled] { background: var(--border-subtle); color: var(--muted); cursor: not-allowed; }
 

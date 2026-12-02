@@ -77,8 +77,7 @@ function renderHeader(subtitle) {
       <div><div class="brand-name">Tiga Rasa</div><div class="brand-sub">${subtitle}</div></div>
     </div>
     <div class="header-right">
-      <span class="table-badge">${MEJA ? `MEJA ${MEJA}` : 'Lihat menu'}</span>
-      <button class="icon-btn" type="button" aria-label="Profil">${ICON.user}</button>
+      ${MEJA ? `<span class="table-badge">Meja ${MEJA}</span>` : ''}
     </div>`;
 }
 
@@ -117,8 +116,16 @@ function renderCartBar() {
 // ================================================================
 // Halaman: MENU (index.html)
 // ================================================================
+function visitPanel(title, description, { help = false, label = 'Jelajahi menu' } = {}) {
+  return `<section class="visit-panel ${help ? 'visit-help' : 'visit-receipt'}">
+    <span class="visit-mark" aria-hidden="true">${help ? ICON.cloche : ICON.receipt}</span>
+    <h1>${esc(title)}</h1><p>${esc(description)}</p>
+    ${help ? '<aside>QR sulit dipindai? Minta bantuan staf terdekat.</aside>' : ''}
+    <footer><a class="cta teal" href="${withMeja('index.html')}">${label}</a></footer></section>`;
+}
+
 function pageMenu() {
-  renderHeader('Menu Catalog');
+  renderHeader('Menu');
   renderNav('menu');
   document.getElementById('welcome-text').textContent = `Selamat Datang di Tiga Rasa • Meja ${MEJA}`;
 
@@ -206,7 +213,7 @@ function pageMenu() {
           <p class="clamp2">${esc(m.desc)}</p>
           <div class="price-row">
             <div><div class="price">${rupiah(m.price)}</div>${q ? `<span class="in-cart">${q} di keranjang</span>` : ''}</div>
-            <button class="add-btn sm" type="button" data-add="${m.id}" aria-label="Tambah ${esc(m.name)}">${ICON.plus}</button>
+            ${MEJA ? `<button class="add-btn sm" type="button" data-add="${m.id}" aria-label="Tambah ${esc(m.name)}">${ICON.plus}</button>` : ''}
           </div>
         </div>
       </article>`;
@@ -275,6 +282,7 @@ function pagePesanan() {
   const summaryEl = document.getElementById('summary');
   const sendBtn = document.getElementById('send-btn');
   document.getElementById('table-badge').textContent = `MEJA ${MEJA}`;
+  document.getElementById('table-badge').hidden = false;
   document.getElementById('back-link').href = withMeja('index.html');
   document.getElementById('more-link').href = withMeja('index.html');
   document.getElementById('lock-table').textContent = `Meja ${MEJA}`;
@@ -395,7 +403,7 @@ function pagePesanan() {
 // Halaman: STATUS / CATATAN PESANAN (status.html)
 // ================================================================
 function pageStatus() {
-  renderHeader('Order Summary');
+  renderHeader('Pesanan');
   renderNav('status');
   const wrap = document.getElementById('status-wrap');
   const ETA_MIN = 15;
@@ -405,13 +413,13 @@ function pageStatus() {
   if (params.get('baru')) {
     toast('Pesanan terkirim ke kasir');
     params.delete('baru');
-    history.replaceState(null, '', `${location.pathname}?${params.toString()}`);
+    history.replaceState(history.state, '', `${location.pathname}?${params.toString()}`);
   }
 
   const showEmpty = (text) => {
     if (timerId) { clearInterval(timerId); timerId = null; }
     wrap.innerHTML = `
-      <div class="card empty"><img src="img/logo.png" alt="">${text}</div>
+      <div class="card empty"><img src="img/logo.png" alt="">${esc(text)}</div>
       <a class="cta block teal" style="justify-content:center" href="${withMeja('index.html')}">Lihat Menu</a>`;
   };
 
@@ -513,7 +521,8 @@ function pageStatus() {
       if (!res.data) {
         // Meja sudah dikosongkan kasir -> riwayat lokal tidak berlaku lagi
         save(KEY_ORDERS, []);
-        showEmpty(`Belum ada pesanan aktif untuk Meja ${MEJA}.`);
+        if (timerId) { clearInterval(timerId); timerId = null; }
+        if (!wrap.querySelector('.visit-panel')) wrap.innerHTML = visitPanel(`Belum ada pesanan di Meja ${MEJA}`, 'Pilih hidangan dari menu. Setelah pesanan dikirim, kamu bisa mengikuti statusnya di sini.', { label: 'Pilih menu' });
         return;
       }
       render(res.data);
@@ -551,7 +560,7 @@ function pageStatus() {
 // 1 Tombol Multifungsi + Papan Notepad + Cooldown 3 Menit (180 detik)
 // ================================================================
 function pageBantuan() {
-  renderHeader('Cashier Sync');
+  renderHeader('Bantuan');
   renderNav('bantuan');
   document.getElementById('meja-title').textContent = `Meja ${MEJA} Terhubung`;
 
@@ -934,7 +943,7 @@ let SERVER_CATEGORIES = null; // diisi saat boot dari database
 
 (async function boot() {
   const page = document.body.dataset.page;
-  let hint = scanHint;
+  let hint = 'Pindai QR di meja untuk memesan.', visitError = false;
   if (MEJA) {
     const key = `visit:${MEJA}`;
     const token = history.state?.visit || (params.has('lanjut') && sessionStorage.getItem(key));
@@ -961,12 +970,12 @@ let SERVER_CATEGORIES = null; // diisi saat boot dari database
       setInterval(refresh, 5000);
       document.addEventListener('visibilitychange', refresh);
       window.Cafe3RasaAPI.initTableSocket(MEJA);
-    } catch(e) { MEJA = null; hint = e.status ? e.message : `Meja belum terverifikasi. ${scanHint}`; }
+    } catch(e) { MEJA = null; visitError = true; hint = e.status ? e.message : `Meja belum terverifikasi. ${scanHint}`; }
   }
   if (!MEJA && page !== 'menu') {
-    renderHeader('Menu pelanggan'); renderNav(page);
-    const main = document.querySelector('main'); main.textContent = hint;
-    const link = document.createElement('a'); link.href = 'index.html'; link.textContent = ' Lihat menu'; main.append(link);
+    const help = page === 'bantuan';
+    renderHeader(help ? 'Bantuan' : 'Pesanan'); renderNav(page);
+    document.querySelector('main').innerHTML = visitPanel(help ? 'Butuh bantuan di meja?' : 'Pesanan meja kamu', visitError ? hint : help ? 'Buka kamera HP dan pindai QR di meja untuk memanggil pelayan.' : 'Pindai QR di meja, lalu pilih menu. Setelah dikirim, pesananmu bisa dipantau di sini.', { help });
     return;
   }
   // Ambil menu terbaru dari database (harga, stok, menu baru dari admin).
