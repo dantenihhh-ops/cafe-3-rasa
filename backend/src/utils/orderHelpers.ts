@@ -8,6 +8,11 @@ type Db = Tx | PrismaClient;
 /** Pesanan lengkap beserta item & meja, dipakai di semua response pesanan */
 export const orderInclude = {
   items: { orderBy: { createdAt: 'asc' } },
+  submissions: {
+    where: { isAddOn: { not: null } },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: { id: true, isAddOn: true, createdAt: true, confirmedAt: true, customerNotes: true },
+  },
   table: true,
 } satisfies Prisma.OrderInclude;
 
@@ -43,6 +48,18 @@ export function serializeOrder(o: FullOrder) {
     confirmedAt: o.confirmedAt,
     paidAt: o.paidAt,
   };
+}
+
+export function serializeStaffOrder(o: FullOrder) {
+  const order = serializeOrder(o);
+  const grouped = new Map<string, typeof order.items>();
+  o.items.forEach((item, index) => {
+    if (!item.submissionId) return;
+    const group = grouped.get(item.submissionId) ?? [];
+    group.push(order.items[index]);
+    grouped.set(item.submissionId, group);
+  });
+  return { ...order, submissions: o.submissions.map(s => ({ ...s, items: grouped.get(s.id) ?? [] })) };
 }
 
 /** Pajak PB1 dibulatkan ke rupiah terdekat */

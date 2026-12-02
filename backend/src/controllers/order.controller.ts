@@ -9,6 +9,7 @@ import { AppError, normalizeTableNumber } from '../utils/http.js';
 import {
   orderInclude,
   serializeOrder,
+  serializeStaffOrder,
   recalcOrderTotals,
   buildOrderItems,
   generateOrderNumber,
@@ -139,7 +140,6 @@ export const createOrder = async (req: Request, res: Response) => {
       let orderId: string;
       if (isAddOn) {
         orderId = locked.currentOrder!.id;
-        await tx.orderItem.createMany({ data: items.map((i) => ({ ...i, orderId })) });
         await tx.order.update({
           where: { id: orderId },
           // Ada tambahan pesanan -> kasir perlu konfirmasi lagi
@@ -155,7 +155,6 @@ export const createOrder = async (req: Request, res: Response) => {
             tableId: table.id,
             orderSource: 'EMENU',
             customerNotes: data.customerNotes,
-            items: { create: items },
           },
         });
         orderId = created.id;
@@ -170,7 +169,8 @@ export const createOrder = async (req: Request, res: Response) => {
         },
       });
 
-      await tx.orderSubmission.create({ data: { id: submissionId, orderId, visitToken, payloadHash } });
+      await tx.orderSubmission.create({ data: { id: submissionId, orderId, visitToken, payloadHash, isAddOn, customerNotes: data.customerNotes } });
+      await tx.orderItem.createMany({ data: items.map(i => ({ ...i, orderId, submissionId })) });
       return { order: await recalcOrderTotals(tx, orderId), isAddOn, replayed: false };
     })
   );
@@ -234,13 +234,13 @@ export const getOrders = async (req: Request, res: Response) => {
     include: orderInclude,
   });
 
-  return res.json({ success: true, data: orders.map(serializeOrder) });
+  return res.json({ success: true, data: orders.map(serializeStaffOrder) });
 };
 
 /** GET /api/orders/:id */
 export const getOrderById = async (req: Request, res: Response) => {
   const order = await findOrderOr404(req.params.id);
-  return res.json({ success: true, data: serializeOrder(order) });
+  return res.json({ success: true, data: serializeStaffOrder(order) });
 };
 
 /** POST /api/orders/kasir — kasir membuat / menambah pesanan manual untuk meja */
@@ -344,21 +344,31 @@ export const updateOrderItem = async (req: Request, res: Response) => {
 
 /** PATCH /api/orders/:id/confirm — kasir konfirmasi & kirim ke dapur */
 export const confirmOrder = async (req: Request, res: Response) => {
+  const { submissionIds } = z.object({ submissionIds: z.array(z.string().uuid()).min(1).optional() }).parse(req.body ?? {});
   const existing = await findOrderOr404(req.params.id);
   assertEditable(existing);
 
-  const order = await prisma.$transaction(async (tx) => {
+  const { order, tableStatus } = await prisma.$transaction(async (tx) => {
     const current = await lockOrder(tx, existing);
     assertEditable(current);
+    const pending = current.submissions.filter(s => !s.confirmedAt);
+    const selected = new Set(submissionIds ?? []);
+    if ((pending.length && !selected.size) || [...selected].some(id => !pending.some(s => s.id === id))) {
+      throw new AppError(409, 'Tinjau kiriman yang masih menunggu sebelum mengonfirmasi.');
+    }
+    const now = new Date();
+    if (selected.size) await tx.orderSubmission.updateMany({ where: { orderId: current.id, id: { in: [...selected] } }, data: { confirmedAt: now } });
+    const waiting = pending.some(s => !selected.has(s.id));
+    const tableStatus = waiting ? 'BARU_PESAN' : 'TERISI_BELUM_BAYAR';
     const updated = await tx.order.update({
       where: { id: existing.id },
-      data: { status: 'DIPROSES', confirmedAt: new Date() },
+      data: { status: waiting ? 'MENUNGGU_KONFIRMASI' : 'DIPROSES', confirmedAt: now },
       include: orderInclude,
     });
     if (current.table.currentOrderId === current.id) {
-      await tx.table.update({ where: { id: existing.tableId }, data: { status: 'TERISI_BELUM_BAYAR' } });
+      await tx.table.update({ where: { id: existing.tableId }, data: { status: tableStatus } });
     }
-    return updated;
+    return { order: updated, tableStatus };
   });
 
   emitToTable(order.table.number, 'order_confirmed', {
@@ -369,12 +379,12 @@ export const confirmOrder = async (req: Request, res: Response) => {
     confirmedAt: order.confirmedAt,
   });
   broadcastOrderUpdated(order);
-  broadcastTableStatus(order.table, 'TERISI_BELUM_BAYAR');
+  broadcastTableStatus(order.table, tableStatus);
 
   return res.json({
     success: true,
     message: `Pesanan ${order.orderNumber} dikonfirmasi dan dikirim ke dapur`,
-    data: serializeOrder(order),
+    data: serializeStaffOrder(order),
   });
 };
 
@@ -471,6 +481,7 @@ export const cancelOrder = async (req: Request, res: Response) => {
       include: orderInclude,
     });
     if (isCurrent) {
+      await tx.serviceRequest.updateMany({ where: { tableId: current.tableId, status: { in: ['MENUNGGU', 'DIKONFIRMASI'] } }, data: { status: 'SELESAI' } });
       await tx.table.update({
         where: { id: existing.tableId },
         data: { status: 'KOSONG', activeSince: null, currentOrderId: null, visitVersion: { increment: 1 } },

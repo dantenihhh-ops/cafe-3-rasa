@@ -107,6 +107,7 @@ fun CashierDashboardScreen(
             }
         ) { paddingValues ->
             RecordPaymentDialog(state)
+            CashierActionDialogs(state)
             // Tarik layar ke bawah untuk memuat ulang data dari server
             PullToRefreshBox(
                 isRefreshing = state.isRefreshing,
@@ -217,6 +218,7 @@ private fun ExpandedDashboardLayout(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Table Map
+            CashierActionQueue(state)
             TableMapSection(
                 tables = state.filteredTables,
                 selectedTableNumber = state.selectedTableNumber,
@@ -253,6 +255,7 @@ private fun ExpandedDashboardLayout(
             val currentTable = state.tables.firstOrNull { it.number == state.selectedTableNumber }
 
             // Selected Table & Order List
+            KitchenSubmissions(state)
             OrderDetailSection(
                 tableNumber = state.selectedTableNumber,
                 isOccupied = state.selectedTableOccupied,
@@ -260,7 +263,8 @@ private fun ExpandedDashboardLayout(
                 orderSource = currentTable?.orderSource ?: OrderSource.KASIR,
                 paymentMethod = currentTable?.paymentMethod ?: PaymentMethod.BELUM_DIPILIH,
                 orderItems = state.orderItems,
-                onConfirmNewOrder = { state.confirmNewOrder(state.selectedTableNumber) },
+                onConfirmNewOrder = { state.selectedOrder?.let { state.confirmNewOrder(it) } },
+                hasSubmissionHistory = state.selectedOrder?.submissions?.isNotEmpty() == true,
                 orderStatus = state.selectedOrder?.status,
                 isPaid = state.selectedOrder?.paymentBillStatus == "LUNAS",
                 onMarkServed = { state.markOrderServed() },
@@ -314,6 +318,7 @@ private fun MediumDashboardLayout(
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            CashierActionQueue(state)
             TableMapSection(
                 tables = state.filteredTables,
                 selectedTableNumber = state.selectedTableNumber,
@@ -347,6 +352,7 @@ private fun MediumDashboardLayout(
         ) {
             val currentTable = state.tables.firstOrNull { it.number == state.selectedTableNumber }
 
+            KitchenSubmissions(state)
             OrderDetailSection(
                 tableNumber = state.selectedTableNumber,
                 isOccupied = state.selectedTableOccupied,
@@ -354,7 +360,8 @@ private fun MediumDashboardLayout(
                 orderSource = currentTable?.orderSource ?: OrderSource.KASIR,
                 paymentMethod = currentTable?.paymentMethod ?: PaymentMethod.BELUM_DIPILIH,
                 orderItems = state.orderItems,
-                onConfirmNewOrder = { state.confirmNewOrder(state.selectedTableNumber) },
+                onConfirmNewOrder = { state.selectedOrder?.let { state.confirmNewOrder(it) } },
+                hasSubmissionHistory = state.selectedOrder?.submissions?.isNotEmpty() == true,
                 orderStatus = state.selectedOrder?.status,
                 isPaid = state.selectedOrder?.paymentBillStatus == "LUNAS",
                 onMarkServed = { state.markOrderServed() },
@@ -408,7 +415,7 @@ private fun CompactDashboardLayout(
             MobileNavigationTab.values().forEach { tab ->
                 val isSelected = tab == state.mobileTab
                 val badgeCount = when (tab) {
-                    MobileNavigationTab.TABLE_MAP -> state.requests.size
+                    MobileNavigationTab.TABLE_MAP -> state.cashierActions.size
                     MobileNavigationTab.ORDER_DETAIL -> state.totalItemCount
                     MobileNavigationTab.QUICK_MENU -> null
                 }
@@ -416,7 +423,7 @@ private fun CompactDashboardLayout(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(34.dp)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(if (isSelected) KasirColors.PrimaryTeal else KasirColors.Surface)
                         .border(
@@ -473,6 +480,7 @@ private fun CompactDashboardLayout(
         ) {
             when (state.mobileTab) {
                 MobileNavigationTab.TABLE_MAP -> {
+                    CashierActionQueue(state)
                     TableMapSection(
                         tables = state.filteredTables,
                         selectedTableNumber = state.selectedTableNumber,
@@ -496,6 +504,7 @@ private fun CompactDashboardLayout(
                 MobileNavigationTab.ORDER_DETAIL -> {
                     val currentTable = state.tables.firstOrNull { it.number == state.selectedTableNumber }
 
+                    KitchenSubmissions(state)
                     OrderDetailSection(
                         tableNumber = state.selectedTableNumber,
                         isOccupied = state.selectedTableOccupied,
@@ -503,7 +512,8 @@ private fun CompactDashboardLayout(
                         orderSource = currentTable?.orderSource ?: OrderSource.KASIR,
                         paymentMethod = currentTable?.paymentMethod ?: PaymentMethod.BELUM_DIPILIH,
                         orderItems = state.orderItems,
-                        onConfirmNewOrder = { state.confirmNewOrder(state.selectedTableNumber) },
+                        onConfirmNewOrder = { state.selectedOrder?.let { state.confirmNewOrder(it) } },
+                        hasSubmissionHistory = state.selectedOrder?.submissions?.isNotEmpty() == true,
                 orderStatus = state.selectedOrder?.status,
                 isPaid = state.selectedOrder?.paymentBillStatus == "LUNAS",
                 onMarkServed = { state.markOrderServed() },

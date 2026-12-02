@@ -58,7 +58,8 @@ export const createRequest = async (req: Request, res: Response) => {
   const type = !data.type || data.type === 'PANGGIL_PELAYAN' ? detectType(data.message) : data.type;
 
   const request = await prisma.$transaction(async tx => {
-    const current = await tx.table.update({ where: { id: table.id }, data: { visitVersion: { increment: 0 } }, include: { currentOrder: true } });
+    await tx.$queryRaw`SELECT id FROM tables WHERE id = ${table.id} FOR UPDATE`;
+    const current = await tx.table.findUniqueOrThrow({ where: { id: table.id }, include: { currentOrder: true } });
     checkVisit(req, current);
     // Cek setelah memperoleh kunci meja supaya dua kiriman serentak tidak sama-sama lolos.
     const recent = await tx.serviceRequest.findFirst({
@@ -115,10 +116,13 @@ const respondSchema = z.object({
 export const respondRequest = async (req: Request, res: Response) => {
   const { responseMessage } = respondSchema.parse(req.body);
 
-  const updated = await prisma.serviceRequest.update({
-    where: { id: req.params.id },
-    data: { status: 'DIKONFIRMASI', responseMessage, confirmedAt: new Date() },
-    include: { table: true },
+  const updated = await prisma.$transaction(async tx => {
+    const { count } = await tx.serviceRequest.updateMany({
+      where: { id: req.params.id, status: 'MENUNGGU' },
+      data: { status: 'DIKONFIRMASI', responseMessage, confirmedAt: new Date() },
+    });
+    if (!count) throw new AppError(409, 'Permintaan ini sudah ditangani atau ditutup.');
+    return tx.serviceRequest.findUniqueOrThrow({ where: { id: req.params.id }, include: { table: true } });
   });
 
   const payload = serializeRequest(updated);

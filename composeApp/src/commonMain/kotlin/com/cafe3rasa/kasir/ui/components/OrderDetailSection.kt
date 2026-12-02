@@ -42,6 +42,7 @@ fun OrderDetailSection(
     paymentMethod: PaymentMethod = PaymentMethod.BELUM_DIPILIH,
     orderItems: List<OrderItemModel>,
     onConfirmNewOrder: () -> Unit = {},
+    hasSubmissionHistory: Boolean = false,
     orderStatus: String? = null,          // status dapur dari server: DIPROSES / DISAJIKAN / SELESAI ...
     isPaid: Boolean = false,
     onMarkServed: () -> Unit = {},
@@ -70,7 +71,7 @@ fun OrderDetailSection(
         )
 
         // Banner Notifikasi Pesanan Baru (jika BARU_PESAN)
-        if (tableStatus == TableStatus.BARU_PESAN) {
+        if (tableStatus == TableStatus.BARU_PESAN && !hasSubmissionHistory) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -112,6 +113,7 @@ fun OrderDetailSection(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
+                            .heightIn(min = 48.dp)
                             .background(Color(0xFFD97706))
                             .clickable { onConfirmNewOrder() }
                             .padding(horizontal = 12.dp, vertical = 7.dp),
@@ -150,7 +152,7 @@ fun OrderDetailSection(
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
-                    text = "DAFTAR PESANAN MEJA $tableNumber",
+                    text = "Tagihan lengkap Meja $tableNumber",
                     style = KasirTypography.titleMedium.copy(
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
@@ -167,7 +169,7 @@ fun OrderDetailSection(
             ) {
                 val totalQty = orderItems.sumOf { it.quantity }
                 Text(
-                    text = "$totalQty Item Terpilih",
+                    text = "$totalQty porsi",
                     style = KasirTypography.labelSmall.copy(
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,

@@ -39,6 +39,10 @@ kotlin {
             }
         }
 
+        commonTest.dependencies {
+            implementation(kotlin("test"))
+        }
+
         val androidMain by getting {
             dependencies {
                 implementation(compose.uiTooling)
@@ -57,6 +61,7 @@ kotlin {
         val desktopMain by getting {
             dependencies {
                 implementation(compose.desktop.currentOs)
+                implementation(libs.kotlinx.coroutines.swing)
                 implementation(libs.ktor.client.okhttp)
                 implementation(libs.socketio.client)
                 implementation(libs.org.json)

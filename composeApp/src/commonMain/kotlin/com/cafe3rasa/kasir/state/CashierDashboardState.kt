@@ -13,6 +13,7 @@ import com.cafe3rasa.kasir.data.MoveTableBody
 import com.cafe3rasa.kasir.data.NewItemBody
 import com.cafe3rasa.kasir.data.OrderDto
 import com.cafe3rasa.kasir.data.PaymentBody
+import com.cafe3rasa.kasir.data.ConfirmSubmissionsBody
 import com.cafe3rasa.kasir.data.RealtimeClient
 import com.cafe3rasa.kasir.data.RespondBody
 import com.cafe3rasa.kasir.data.ServiceRequestDto
@@ -107,6 +108,12 @@ class CashierDashboardState {
     val menuCatalog = mutableStateListOf<MenuItemModel>()
 
     private var tableDtos by mutableStateOf<List<TableDto>>(emptyList())
+    private var requestDtos by mutableStateOf<List<ServiceRequestDto>>(emptyList())
+    val cashierActions: List<CashierAction> get() = buildCashierActions(tableDtos, requestDtos)
+    var reviewingSubmission by mutableStateOf<Pair<OrderDto, String>?>(null)
+        private set
+    var openedRequestId by mutableStateOf<String?>(null)
+        private set
 
     /** Pesanan aktif meja yang sedang dipilih (null jika meja kosong) */
     val selectedOrder: OrderDto?
@@ -175,7 +182,7 @@ class CashierDashboardState {
         // Cadangan: muat ulang berkala saat koneksi real-time terputus
         pollingJob = scope.launch {
             while (isActive) {
-                delay(15_000)
+                delay(5_000)
                 if (!isRealtimeConnected) refresh(showIndicator = false)
             }
         }
@@ -224,6 +231,7 @@ class CashierDashboardState {
         if (menuCatalog.isEmpty() || !isLoadedOnce) loadMenu()
 
         tableDtos = tableList
+        requestDtos = requestList
         tables.setAll(tableList.map { it.toModel() })
         requests.setAll(requestList.map { it.toModel() })
 
@@ -263,11 +271,36 @@ class CashierDashboardState {
     }
 
     /** Konfirmasi pesanan baru → dikirim ke dapur, meja jadi "Belum Bayar" */
-    fun confirmNewOrder(tableNumber: String) {
-        val order = tableDtos.firstOrNull { it.number == tableNumber }?.currentOrder
-            ?: return notify("Meja $tableNumber tidak punya pesanan untuk dikonfirmasi")
-        runAction("Pesanan Meja $tableNumber dikonfirmasi & dikirim ke dapur") {
-            ApiClient.patchEmpty<OrderDto>("orders/${order.id}/confirm")
+    fun openCashierAction(action: CashierAction) {
+        val current = cashierActions.firstOrNull { it.id == action.id && it.tableNumber == action.tableNumber && it.kind == action.kind }
+            ?: return notify("Tindakan ini sudah berubah. Periksa antrean terbaru.")
+        selectTable(current.tableNumber)
+        mobileTab = MobileNavigationTab.ORDER_DETAIL
+        if (current.orderId == null) openedRequestId = current.id
+        else if (current.submissionId != null) openSubmission(current.orderId, current.submissionId)
+    }
+
+    fun closeRequestDetail() { openedRequestId = null }
+
+    fun openSubmission(orderId: String, submissionId: String) {
+        val order = selectedOrder?.takeIf { it.id == orderId } ?: return
+        if (order.submissions.none { it.id == submissionId && it.confirmedAt == null }) return
+        reviewingSubmission = order to submissionId
+    }
+
+    fun closeSubmission() { reviewingSubmission = null }
+
+    fun confirmReviewedSubmission() {
+        if (isBusy) return
+        val (order, id) = reviewingSubmission ?: return
+        reviewingSubmission = null
+        confirmNewOrder(order, listOf(id))
+    }
+
+    fun confirmNewOrder(order: OrderDto, submissionIds: List<String> = emptyList()) {
+        runAction("Kiriman Meja ${order.tableNumber} dikonfirmasi") {
+            if (submissionIds.isEmpty()) ApiClient.patchEmpty<OrderDto>("orders/${order.id}/confirm")
+            else ApiClient.patch<OrderDto, ConfirmSubmissionsBody>("orders/${order.id}/confirm", ConfirmSubmissionsBody(submissionIds))
         }
     }
 
@@ -436,7 +469,9 @@ class CashierDashboardState {
             try {
                 block()
                 successMessage?.let { notify(it) }
-                loadAll()
+                try { loadAll(); loadError = null }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) { loadError = e.message ?: "Data belum diperbarui" }
             } catch (e: ApiException) {
                 notify(e.message)
                 runCatching { loadAll() }

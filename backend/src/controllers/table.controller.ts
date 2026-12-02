@@ -1,9 +1,10 @@
 import { Request, Response } from 'express';
+import type { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import prisma from '../config/prisma.js';
 import { emitToAll, emitToCashier } from '../socket/index.js';
 import { AppError, normalizeTableNumber, parseIntParam } from '../utils/http.js';
-import { orderInclude, serializeOrder, isOrderActive } from '../utils/orderHelpers.js';
+import { orderInclude, serializeStaffOrder, isOrderActive } from '../utils/orderHelpers.js';
 
 const tableInclude = { currentOrder: { include: orderInclude } } as const;
 
@@ -17,7 +18,7 @@ function serializeTable(t: TableWithOrder) {
     capacity: t.capacity,
     status: t.status,
     activeSince: t.activeSince,
-    currentOrder: t.currentOrder ? serializeOrder(t.currentOrder) : null,
+    currentOrder: t.currentOrder ? serializeStaffOrder(t.currentOrder) : null,
   };
 }
 
@@ -47,6 +48,10 @@ const updateStatusSchema = z.object({
   status: z.enum(['KOSONG', 'TERISI_BELUM_BAYAR']),
 });
 
+async function finishTableRequests(tx: Prisma.TransactionClient, tableId: number) {
+  await tx.serviceRequest.updateMany({ where: { tableId, status: { in: ['MENUNGGU', 'DIKONFIRMASI'] } }, data: { status: 'SELESAI' } });
+}
+
 /**
  * PATCH /api/tables/:id/status — switch okupansi manual oleh kasir
  * (mis. tamu duduk tapi belum memesan). Untuk mengosongkan meja yang punya pesanan pakai /clear.
@@ -54,19 +59,19 @@ const updateStatusSchema = z.object({
 export const updateTableStatus = async (req: Request, res: Response) => {
   const id = parseIntParam(req.params.id, 'ID meja');
   const { status } = updateStatusSchema.parse(req.body);
-  const table = await findTableOr404(id);
-
-  if (status === 'KOSONG' && table.currentOrder && isOrderActive(table.currentOrder)) {
-    throw new AppError(409, `Meja ${table.number} masih punya pesanan yang belum dibayar`);
-  }
-
-  const updated = await prisma.table.update({
-    where: { id },
-    data:
-      status === 'KOSONG'
+  const updated = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM tables WHERE id = ${id} FOR UPDATE`;
+    const table = await tx.table.findUnique({ where: { id }, include: tableInclude });
+    if (!table) throw new AppError(404, 'Meja tidak ditemukan.');
+    if (table.currentOrder) throw new AppError(409, 'Gunakan rincian pesanan untuk mengubah meja ini.');
+    if (status === 'KOSONG') await finishTableRequests(tx, id);
+    return tx.table.update({
+      where: { id },
+      data: status === 'KOSONG'
         ? { status, activeSince: null, currentOrderId: null, visitVersion: { increment: 1 } }
         : { status, activeSince: table.activeSince ?? new Date() },
-    include: tableInclude,
+      include: tableInclude,
+    });
   });
 
   broadcastTableStatus(updated);
@@ -83,6 +88,7 @@ export const clearTable = async (req: Request, res: Response) => {
     if (table.currentOrder && isOrderActive(table.currentOrder)) {
       throw new AppError(409, `Meja ${table.number} belum lunas. Catat pembayaran atau batalkan pesanan terlebih dahulu.`);
     }
+    await finishTableRequests(tx, id);
     return tx.table.update({
       where: { id },
       data: { status: 'KOSONG', activeSince: null, currentOrderId: null, visitVersion: { increment: 1 } },
@@ -116,6 +122,8 @@ export const moveTable = async (req: Request, res: Response) => {
     if (!from.currentOrder) throw new AppError(409, `Meja ${from.number} tidak punya pesanan untuk dipindahkan`);
     if (to.status !== 'KOSONG' || to.currentOrderId) throw new AppError(409, `Meja ${to.number} tidak kosong`);
     const orderId = from.currentOrder.id;
+    await finishTableRequests(tx, from.id);
+    await finishTableRequests(tx, to.id);
     // Lepas dulu dari meja asal (currentOrderId bersifat unik)
     const f = await tx.table.update({
       where: { id: from.id },

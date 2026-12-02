@@ -72,8 +72,22 @@ data class OrderDto(
     val items: List<OrderItemDto> = emptyList(),
     val createdAt: String? = null,
     val confirmedAt: String? = null,
-    val paidAt: String? = null
+    val paidAt: String? = null,
+    val submissions: List<OrderSubmissionDto> = emptyList()
 )
+
+@Serializable
+data class OrderSubmissionDto(
+    val id: String,
+    val createdAt: String,
+    val confirmedAt: String? = null,
+    val isAddOn: Boolean,
+    val customerNotes: String? = null,
+    val items: List<OrderItemDto> = emptyList()
+)
+
+@Serializable
+data class ConfirmSubmissionsBody(val submissionIds: List<String>)
 
 // ─── Meja ─────────────────────────────────────────────────────────────────
 

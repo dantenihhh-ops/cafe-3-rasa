@@ -91,6 +91,10 @@ CREATE TABLE `order_submissions` (
     `orderId` VARCHAR(191) NOT NULL,
     `visitToken` CHAR(64) NOT NULL,
     `payloadHash` CHAR(64) NOT NULL,
+    `isAddOn` BOOLEAN NULL,
+    `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `confirmedAt` DATETIME(3) NULL,
+    `customerNotes` VARCHAR(500) NULL,
     PRIMARY KEY (`id`),
     CONSTRAINT `order_submissions_orderId_fkey` FOREIGN KEY (`orderId`) REFERENCES `orders`(`id`) ON DELETE CASCADE ON UPDATE CASCADE
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
@@ -99,6 +103,7 @@ CREATE TABLE `order_submissions` (
 CREATE TABLE `order_items` (
     `id` VARCHAR(191) NOT NULL,
     `orderId` VARCHAR(191) NOT NULL,
+    `submissionId` CHAR(36) NULL,
     `menuItemId` VARCHAR(191) NULL,
     `name` VARCHAR(191) NOT NULL,
     `categoryName` VARCHAR(191) NOT NULL,
@@ -149,6 +154,7 @@ ALTER TABLE `orders` ADD CONSTRAINT `orders_tableId_fkey` FOREIGN KEY (`tableId`
 
 -- AddForeignKey
 ALTER TABLE `order_items` ADD CONSTRAINT `order_items_orderId_fkey` FOREIGN KEY (`orderId`) REFERENCES `orders`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE `order_items` ADD CONSTRAINT `order_items_submissionId_fkey` FOREIGN KEY (`submissionId`) REFERENCES `order_submissions`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE `order_items` ADD CONSTRAINT `order_items_menuItemId_fkey` FOREIGN KEY (`menuItemId`) REFERENCES `menu_items`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
