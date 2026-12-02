@@ -477,8 +477,12 @@ function pageStatus() {
     history.replaceState(history.state, '', `${location.pathname}?${params.toString()}`);
   }
 
+  // Sidik jari data terakhir: cadangan polling tidak perlu menggambar ulang bila tidak ada perubahan
+  let lastSignature = '';
+
   const showEmpty = (text) => {
     if (timerId) { clearInterval(timerId); timerId = null; }
+    lastSignature = '';
     wrap.innerHTML = `
       <div class="card empty"><img src="img/logo.png" alt="">${esc(text)}</div>
       <a class="cta block teal" style="justify-content:center" href="${withMeja('index.html')}">Lihat Menu</a>`;
@@ -502,6 +506,7 @@ function pageStatus() {
   }
 
   function render(o) {
+    lastSignature = JSON.stringify(o);
     const pv = progressView(o);
     const isPaid = o.paymentBillStatus === 'LUNAS';
     const method = o.paymentMethod === 'TRANSFER' ? 'Transfer' : o.paymentMethod === 'CASH' ? 'Cash' : '';
@@ -566,7 +571,7 @@ function pageStatus() {
 
   // Ambil status terbaru dari server (dipakai saat halaman dibuka & saat ada event real-time)
   let loading = false;
-  async function load() {
+  async function load({ quiet = false } = {}) {
     if (loading) return;
     loading = true;
     try {
@@ -576,16 +581,19 @@ function pageStatus() {
       }
       const res = await window.Cafe3RasaAPI.apiGetActiveOrder(MEJA);
       if (!res || !res.success) {
-        showEmpty((res && res.message) || 'Tidak dapat memuat status pesanan.');
+        // Polling cadangan tidak boleh menghapus status yang sudah tampil saat jaringan sekadar tersendat
+        if (!quiet) showEmpty((res && res.message) || 'Tidak dapat memuat status pesanan.');
         return;
       }
       if (!res.data) {
         // Meja sudah dikosongkan kasir -> riwayat lokal tidak berlaku lagi
         save(KEY_ORDERS, []);
         if (timerId) { clearInterval(timerId); timerId = null; }
+        lastSignature = '';
         if (!wrap.querySelector('.visit-panel')) wrap.innerHTML = visitPanel(`Belum ada pesanan di Meja ${MEJA}`, 'Pilih hidangan dari menu. Setelah pesanan dikirim, kamu bisa mengikuti statusnya di sini.', { label: 'Pilih menu' });
         return;
       }
+      if (JSON.stringify(res.data) === lastSignature) return;
       render(res.data);
     } finally {
       loading = false;
@@ -594,6 +602,9 @@ function pageStatus() {
 
   wrap.innerHTML = `<div class="card empty">Memuat status pesanan...</div>`;
   load();
+
+  // Cadangan bila notifikasi real-time terputus: periksa status tiap 4 detik
+  setInterval(() => { if (!document.hidden) load({ quiet: true }); }, 4000);
 
   // Notifikasi real-time dari kasir, lalu tampilan disegarkan dari server
   window.addEventListener('cafe3rasa:order_confirmed', () => {

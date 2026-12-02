@@ -209,7 +209,7 @@ async function apiLoadCategories() {
 async function apiGetActiveOrder(tableNumber) {
   try {
     const tableNum = normalizeTableNumber(tableNumber);
-    const res = await fetch(`${API_BASE_URL}/orders/table/${tableNum}/active`, { cache: 'no-store', headers: visitHeaders() });
+    const res = await fetch(`${API_BASE_URL}/orders/table/${tableNum}/active`, { cache: 'no-store', headers: visitHeaders(), signal: AbortSignal.timeout(6000) });
     return await res.json().catch(() => ({ success: false, message: `Server error (${res.status})` }));
   } catch (err) {
     return { success: false, message: 'Tidak dapat terhubung ke server kasir.' };
