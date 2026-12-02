@@ -86,23 +86,27 @@ fun CashierDashboardScreen(
                 )
             },
             bottomBar = {
-                val methodLabel = if (state.selectedPaymentMethod != PaymentMethod.BELUM_DIPILIH)
-                    state.selectedPaymentMethod.label
-                else "TUNAI (CASH)"
-
-                PaymentSummaryBar(
-                    itemCount = state.totalItemCount,
-                    totalRupiah = state.totalRupiah,
-                    paymentMethod = methodLabel,
-                    onConfirm = {
-                        val finalMethod = if (state.selectedPaymentMethod != PaymentMethod.BELUM_DIPILIH)
-                            state.selectedPaymentMethod
-                        else PaymentMethod.CASH
-                        state.updatePaymentStatus(PaymentBillStatus.LUNAS, finalMethod)
+                Column {
+                    if (state.paymentDraft == null) state.paymentNotice?.let {
+                        Text(it, modifier = Modifier.fillMaxWidth().background(KasirColors.Surface).padding(12.dp))
                     }
-                )
+                    state.selectedOrder?.let { order ->
+                        PaymentSummaryBar(
+                            itemCount = state.totalItemCount,
+                            totalRupiah = state.totalRupiah,
+                            paymentMethod = when {
+                                order.paymentBillStatus == "LUNAS" -> "Lunas · ${state.selectedPaymentMethod.label}"
+                                order.status == "MENUNGGU_KONFIRMASI" -> "Menunggu konfirmasi pesanan"
+                                else -> "Meja ${state.selectedTableNumber} · Belum bayar"
+                            },
+                            enabled = !state.isBusy && order.paymentBillStatus != "LUNAS" && order.status in listOf("DIPROSES", "DISAJIKAN"),
+                            onConfirm = state::openPayment
+                        )
+                    }
+                }
             }
         ) { paddingValues ->
+            RecordPaymentDialog(state)
             // Tarik layar ke bawah untuk memuat ulang data dari server
             PullToRefreshBox(
                 isRefreshing = state.isRefreshing,
@@ -280,18 +284,6 @@ private fun ExpandedDashboardLayout(
                 onAddItem = { state.addMenuItemToOrder(it) }
             )
 
-            // Payment Status Selection
-            PaymentStatusCard(
-                tableNumber = state.selectedTableNumber,
-                currentStatus = state.paymentStatus,
-                currentMethod = state.selectedPaymentMethod,
-                onStatusChanged = { newStatus ->
-                    state.updatePaymentStatus(newStatus, state.selectedPaymentMethod)
-                },
-                onMethodSelected = { newMethod ->
-                    state.updatePaymentStatus(PaymentBillStatus.LUNAS, newMethod)
-                }
-            )
         }
     }
 }
@@ -385,17 +377,6 @@ private fun MediumDashboardLayout(
                 onAddItem = { state.addMenuItemToOrder(it) }
             )
 
-            PaymentStatusCard(
-                tableNumber = state.selectedTableNumber,
-                currentStatus = state.paymentStatus,
-                currentMethod = state.selectedPaymentMethod,
-                onStatusChanged = { newStatus ->
-                    state.updatePaymentStatus(newStatus, state.selectedPaymentMethod)
-                },
-                onMethodSelected = { newMethod ->
-                    state.updatePaymentStatus(PaymentBillStatus.LUNAS, newMethod)
-                }
-            )
         }
     }
 }
@@ -533,17 +514,6 @@ private fun CompactDashboardLayout(
                         onDecrementQty = { state.decrementQuantity(it) }
                     )
 
-                    PaymentStatusCard(
-                        tableNumber = state.selectedTableNumber,
-                        currentStatus = state.paymentStatus,
-                        currentMethod = state.selectedPaymentMethod,
-                        onStatusChanged = { newStatus ->
-                            state.updatePaymentStatus(newStatus, state.selectedPaymentMethod)
-                        },
-                        onMethodSelected = { newMethod ->
-                            state.updatePaymentStatus(PaymentBillStatus.LUNAS, newMethod)
-                        }
-                    )
                 }
 
                 MobileNavigationTab.QUICK_MENU -> {

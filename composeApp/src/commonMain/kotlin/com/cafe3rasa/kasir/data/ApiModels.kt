@@ -126,7 +126,8 @@ data class UpdateItemBody(val quantity: Int)
 @Serializable
 data class PaymentBody(
     val paymentMethod: String,          // "CASH" | "TRANSFER"
-    val paymentBillStatus: String       // "LUNAS" | "BELUM_BAYAR"
+    val paymentBillStatus: String,
+    val expectedTotal: Long
 )
 
 @Serializable

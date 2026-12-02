@@ -76,19 +76,18 @@ export const updateTableStatus = async (req: Request, res: Response) => {
 /** POST /api/tables/:id/clear — kosongkan meja (hanya jika pesanan sudah lunas / tidak ada) */
 export const clearTable = async (req: Request, res: Response) => {
   const id = parseIntParam(req.params.id, 'ID meja');
-  const table = await findTableOr404(id);
-
-  if (table.currentOrder && isOrderActive(table.currentOrder)) {
-    throw new AppError(
-      409,
-      `Meja ${table.number} belum lunas. Tandai pembayaran Lunas atau batalkan pesanan terlebih dahulu.`
-    );
-  }
-
-  const updated = await prisma.table.update({
-    where: { id },
-    data: { status: 'KOSONG', activeSince: null, currentOrderId: null, visitVersion: { increment: 1 } },
-    include: tableInclude,
+  const updated = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM tables WHERE id = ${id} FOR UPDATE`;
+    const table = await tx.table.findUnique({ where: { id }, include: tableInclude });
+    if (!table) throw new AppError(404, 'Meja tidak ditemukan.');
+    if (table.currentOrder && isOrderActive(table.currentOrder)) {
+      throw new AppError(409, `Meja ${table.number} belum lunas. Catat pembayaran atau batalkan pesanan terlebih dahulu.`);
+    }
+    return tx.table.update({
+      where: { id },
+      data: { status: 'KOSONG', activeSince: null, currentOrderId: null, visitVersion: { increment: 1 } },
+      include: tableInclude,
+    });
   });
 
   broadcastTableStatus(updated);
@@ -106,13 +105,17 @@ export const moveTable = async (req: Request, res: Response) => {
   const { targetTableId } = moveSchema.parse(req.body);
   if (fromId === targetTableId) throw new AppError(400, 'Meja tujuan sama dengan meja asal');
 
-  const [from, to] = await Promise.all([findTableOr404(fromId), findTableOr404(targetTableId)]);
-  if (!from.currentOrder) throw new AppError(409, `Meja ${from.number} tidak punya pesanan untuk dipindahkan`);
-  if (to.status !== 'KOSONG' || to.currentOrderId) throw new AppError(409, `Meja ${to.number} tidak kosong`);
-
-  const orderId = from.currentOrder.id;
-
-  const [updatedFrom, updatedTo] = await prisma.$transaction(async (tx) => {
+  const [updatedFrom, updatedTo, orderId] = await prisma.$transaction(async (tx) => {
+    for (const id of [fromId, targetTableId].sort((a, b) => a - b)) {
+      await tx.$queryRaw`SELECT id FROM tables WHERE id = ${id} FOR UPDATE`;
+    }
+    const tables = await tx.table.findMany({ where: { id: { in: [fromId, targetTableId] } }, include: tableInclude });
+    const from = tables.find(t => t.id === fromId);
+    const to = tables.find(t => t.id === targetTableId);
+    if (!from || !to) throw new AppError(404, 'Meja tidak ditemukan.');
+    if (!from.currentOrder) throw new AppError(409, `Meja ${from.number} tidak punya pesanan untuk dipindahkan`);
+    if (to.status !== 'KOSONG' || to.currentOrderId) throw new AppError(409, `Meja ${to.number} tidak kosong`);
+    const orderId = from.currentOrder.id;
     // Lepas dulu dari meja asal (currentOrderId bersifat unik)
     const f = await tx.table.update({
       where: { id: from.id },
@@ -125,17 +128,17 @@ export const moveTable = async (req: Request, res: Response) => {
       data: { status: from.status, activeSince: from.activeSince ?? new Date(), currentOrderId: orderId, visitVersion: { increment: 1 } },
       include: tableInclude,
     });
-    return [f, t];
+    return [f, t, orderId] as const;
   });
 
   broadcastTableStatus(updatedFrom);
   broadcastTableStatus(updatedTo);
-  emitToCashier('table_moved', { fromTableNumber: from.number, toTableNumber: to.number, orderId });
-  emitToAll('table_moved', { fromTableNumber: from.number, toTableNumber: to.number });
+  emitToCashier('table_moved', { fromTableNumber: updatedFrom.number, toTableNumber: updatedTo.number, orderId });
+  emitToAll('table_moved', { fromTableNumber: updatedFrom.number, toTableNumber: updatedTo.number });
 
   return res.json({
     success: true,
-    message: `Pesanan dipindahkan dari Meja ${from.number} ke Meja ${to.number}`,
+    message: `Pesanan dipindahkan dari Meja ${updatedFrom.number} ke Meja ${updatedTo.number}`,
     data: { from: serializeTable(updatedFrom), to: serializeTable(updatedTo) },
   });
 };

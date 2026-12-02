@@ -48,7 +48,8 @@ const updateItemSchema = z
 
 const updatePaymentSchema = z.object({
   paymentMethod: z.enum(['CASH', 'TRANSFER']),
-  paymentBillStatus: z.enum(['BELUM_BAYAR', 'LUNAS']).default('LUNAS'),
+  paymentBillStatus: z.literal('LUNAS'),
+  expectedTotal: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
 });
 
 const listQuerySchema = z.object({
@@ -72,10 +73,18 @@ function broadcastTableStatus(table: { id: number; number: string }, status: str
   emitToAll('table_status_changed', { tableId: table.id, tableNumber: table.number, status });
 }
 
-async function findOrderOr404(id: string) {
-  const order = await prisma.order.findUnique({ where: { id }, include: orderInclude });
+async function findOrderOr404(id: string, db: Prisma.TransactionClient = prisma) {
+  const order = await db.order.findUnique({ where: { id }, include: orderInclude });
   if (!order) throw new AppError(404, 'Pesanan tidak ditemukan');
   return order;
+}
+
+// Serialize staff writes with QR add-ons, which also lock the table first.
+async function lockOrder(tx: Prisma.TransactionClient, order: FullOrder) {
+  await tx.$queryRaw`SELECT id FROM tables WHERE id = ${order.tableId} FOR UPDATE`;
+  const current = await findOrderOr404(order.id, tx);
+  if (current.tableId !== order.tableId) throw new AppError(409, 'Pesanan pindah meja. Muat ulang dashboard.');
+  return current;
 }
 
 /** Jalankan ulang transaksi jika nomor pesanan bentrok (2 pesanan masuk bersamaan) */
@@ -112,7 +121,8 @@ export const createOrder = async (req: Request, res: Response) => {
   const { order, isAddOn, replayed } = await withOrderNumberRetry(() =>
     prisma.$transaction(async (tx) => {
       const now = new Date();
-      const locked = await tx.table.update({ where: { id: table.id }, data: { visitVersion: { increment: 0 } }, include: { currentOrder: true } });
+      await tx.$queryRaw`SELECT id FROM tables WHERE id = ${table.id} FOR UPDATE`;
+      const locked = await tx.table.findUniqueOrThrow({ where: { id: table.id }, include: { currentOrder: true } });
       checkVisit(req, locked);
       // Periksa sebelum validasi menu: harga dan stok bisa berubah setelah kiriman pertama tersimpan.
       const prior = await tx.orderSubmission.findUnique({ where: { id: submissionId }, include: { order: { include: orderInclude } } });
@@ -291,6 +301,7 @@ export const addOrderItems = async (req: Request, res: Response) => {
   const built = await buildOrderItems(prisma, items);
 
   const order = await prisma.$transaction(async (tx) => {
+    assertEditable(await lockOrder(tx, existing));
     await tx.orderItem.createMany({ data: built.map((i) => ({ ...i, orderId: existing.id })) });
     return recalcOrderTotals(tx, existing.id);
   });
@@ -305,14 +316,12 @@ export const updateOrderItem = async (req: Request, res: Response) => {
   const existing = await findOrderOr404(req.params.id);
   assertEditable(existing);
 
-  const item = existing.items.find((i) => i.id === req.params.itemId);
-  if (!item) throw new AppError(404, 'Item tidak ditemukan pada pesanan ini');
-
-  if (data.quantity === 0 && existing.items.length === 1) {
-    throw new AppError(409, 'Item terakhir tidak bisa dihapus. Batalkan pesanan jika ingin mengosongkan.');
-  }
-
   const order = await prisma.$transaction(async (tx) => {
+    const current = await lockOrder(tx, existing);
+    assertEditable(current);
+    const item = current.items.find(i => i.id === req.params.itemId);
+    if (!item) throw new AppError(404, 'Item tidak ditemukan pada pesanan ini');
+    if (data.quantity === 0 && current.items.length === 1) throw new AppError(409, 'Item terakhir tidak bisa dihapus.');
     if (data.quantity === 0) {
       await tx.orderItem.delete({ where: { id: item.id } });
     } else {
@@ -339,12 +348,14 @@ export const confirmOrder = async (req: Request, res: Response) => {
   assertEditable(existing);
 
   const order = await prisma.$transaction(async (tx) => {
+    const current = await lockOrder(tx, existing);
+    assertEditable(current);
     const updated = await tx.order.update({
       where: { id: existing.id },
       data: { status: 'DIPROSES', confirmedAt: new Date() },
       include: orderInclude,
     });
-    if (existing.table.currentOrderId === existing.id) {
+    if (current.table.currentOrderId === current.id) {
       await tx.table.update({ where: { id: existing.tableId }, data: { status: 'TERISI_BELUM_BAYAR' } });
     }
     return updated;
@@ -367,44 +378,37 @@ export const confirmOrder = async (req: Request, res: Response) => {
   });
 };
 
-/** PATCH /api/orders/:id/payment — tandai Lunas / Belum Bayar (Cash / Transfer) */
+/** PATCH /api/orders/:id/payment — catat pembayaran tunai atau transfer */
 export const updatePayment = async (req: Request, res: Response) => {
-  const { paymentMethod, paymentBillStatus } = updatePaymentSchema.parse(req.body);
+  const { paymentMethod, paymentBillStatus, expectedTotal } = updatePaymentSchema.parse(req.body);
   const existing = await findOrderOr404(req.params.id);
 
-  if (existing.status === 'DIBATALKAN') throw new AppError(409, 'Pesanan yang dibatalkan tidak bisa dibayar');
-  if (existing.status === 'MENUNGGU_KONFIRMASI' && paymentBillStatus === 'LUNAS') {
-    throw new AppError(409, 'Konfirmasi pesanan terlebih dahulu sebelum menandai lunas');
-  }
-
-  const isLunas = paymentBillStatus === 'LUNAS';
-  const isCurrent = existing.table.currentOrderId === existing.id;
-
-  // Status bayar TIDAK mengubah status penyajian. Pesanan baru "SELESAI"
-  // jika sudah disajikan DAN lunas. Pelanggan boleh bayar sebelum makanan diantar.
-  const wasServed = existing.status === 'DISAJIKAN' || existing.status === 'SELESAI';
-  const nextStatus = wasServed ? (isLunas ? 'SELESAI' : 'DISAJIKAN') : existing.status;
-
-  const order = await prisma.$transaction(async (tx) => {
+  const { order, replayed } = await prisma.$transaction(async (tx) => {
+    const current = await lockOrder(tx, existing);
+    if (current.total !== BigInt(expectedTotal)) throw new AppError(409, 'Total berubah. Periksa tagihan terbaru.');
+    if (current.paymentBillStatus === 'LUNAS') {
+      if (current.paymentMethod !== paymentMethod) throw new AppError(409, 'Pembayaran sudah tercatat dengan metode lain.');
+      return { order: current, replayed: true };
+    }
+    if (current.table.currentOrderId !== current.id || current.status === 'DIBATALKAN') {
+      throw new AppError(409, 'Pesanan ini tidak lagi aktif.');
+    }
+    if (current.status === 'MENUNGGU_KONFIRMASI') throw new AppError(409, 'Konfirmasi pesanan terlebih dahulu sebelum menandai lunas');
     const updated = await tx.order.update({
       where: { id: existing.id },
       data: {
         paymentMethod,
         paymentBillStatus,
-        status: nextStatus,
-        paidAt: isLunas ? new Date() : null,
+        status: current.status === 'DISAJIKAN' ? 'SELESAI' : current.status,
+        paidAt: new Date(),
       },
       include: orderInclude,
     });
-    if (isCurrent) {
-      await tx.table.update({
-        where: { id: existing.tableId },
-        data: { status: isLunas ? 'TERISI_LUNAS' : 'TERISI_BELUM_BAYAR' },
-      });
-    }
-    return updated;
+    await tx.table.update({ where: { id: current.tableId }, data: { status: 'TERISI_LUNAS' } });
+    return { order: updated, replayed: false };
   });
 
+  if (replayed) return res.json({ success: true, message: 'Pembayaran sudah tercatat', data: serializeOrder(order) });
   emitToTable(order.table.number, 'payment_completed', {
     orderId: order.id,
     orderNumber: order.orderNumber,
@@ -414,11 +418,11 @@ export const updatePayment = async (req: Request, res: Response) => {
     paidAt: order.paidAt,
   });
   broadcastOrderUpdated(order);
-  if (isCurrent) broadcastTableStatus(order.table, isLunas ? 'TERISI_LUNAS' : 'TERISI_BELUM_BAYAR');
+  broadcastTableStatus(order.table, 'TERISI_LUNAS');
 
   return res.json({
     success: true,
-    message: `Pembayaran ${order.orderNumber}: ${paymentBillStatus === 'LUNAS' ? 'Lunas' : 'Belum Bayar'} (${paymentMethod})`,
+    message: `Pembayaran ${order.orderNumber}: Lunas (${paymentMethod})`,
     data: serializeOrder(order),
   });
 };
@@ -426,20 +430,14 @@ export const updatePayment = async (req: Request, res: Response) => {
 /** PATCH /api/orders/:id/serve — tandai pesanan sudah disajikan / diantar ke meja */
 export const serveOrder = async (req: Request, res: Response) => {
   const existing = await findOrderOr404(req.params.id);
-
-  if (existing.status === 'DIBATALKAN') throw new AppError(409, 'Pesanan sudah dibatalkan');
-  if (existing.status === 'MENUNGGU_KONFIRMASI') {
-    throw new AppError(409, 'Konfirmasi pesanan terlebih dahulu sebelum menandai disajikan');
-  }
-  if (existing.status === 'DISAJIKAN' || existing.status === 'SELESAI') {
-    throw new AppError(409, `Pesanan ${existing.orderNumber} sudah ditandai disajikan`);
-  }
-
-  const isLunas = existing.paymentBillStatus === 'LUNAS';
-  const order = await prisma.order.update({
-    where: { id: existing.id },
-    data: { status: isLunas ? 'SELESAI' : 'DISAJIKAN' },
-    include: orderInclude,
+  const order = await prisma.$transaction(async tx => {
+    const current = await lockOrder(tx, existing);
+    if (current.status !== 'DIPROSES') throw new AppError(409, 'Hanya pesanan yang sedang diproses bisa ditandai disajikan.');
+    return tx.order.update({
+      where: { id: current.id },
+      data: { status: current.paymentBillStatus === 'LUNAS' ? 'SELESAI' : 'DISAJIKAN' },
+      include: orderInclude,
+    });
   });
 
   emitToTable(order.table.number, 'order_served', {
@@ -463,9 +461,10 @@ export const cancelOrder = async (req: Request, res: Response) => {
   const existing = await findOrderOr404(req.params.id);
   assertEditable(existing);
 
-  const isCurrent = existing.table.currentOrderId === existing.id;
-
-  const order = await prisma.$transaction(async (tx) => {
+  const { order, isCurrent } = await prisma.$transaction(async (tx) => {
+    const current = await lockOrder(tx, existing);
+    assertEditable(current);
+    const isCurrent = current.table.currentOrderId === current.id;
     const updated = await tx.order.update({
       where: { id: existing.id },
       data: { status: 'DIBATALKAN' },
@@ -477,7 +476,7 @@ export const cancelOrder = async (req: Request, res: Response) => {
         data: { status: 'KOSONG', activeSince: null, currentOrderId: null, visitVersion: { increment: 1 } },
       });
     }
-    return updated;
+    return { order: updated, isCurrent };
   });
 
   broadcastOrderUpdated(order);
