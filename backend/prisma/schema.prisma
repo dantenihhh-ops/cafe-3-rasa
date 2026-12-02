@@ -78,6 +78,7 @@ model User {
 }
 
 model Table {
+  visitVersion   Int              @default(1)
   id             Int              @id @default(autoincrement())
   number         String           @unique
   area           String           @default("Indoor")

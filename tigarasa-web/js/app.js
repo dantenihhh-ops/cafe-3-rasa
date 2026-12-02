@@ -6,18 +6,16 @@
 
 // ---------- Nomor meja ----------
 const params = new URLSearchParams(location.search);
-const MEJA = (params.get('meja') || sessionStorage.getItem('meja') || '04').padStart(2, '0');
-sessionStorage.setItem('meja', MEJA);
-const withMeja = (page) => `${page}?meja=${MEJA}`;
+let MEJA = normalizeTableNumber(params.get('meja'));
+const withMeja = (page) => MEJA ? `${page}?meja=${MEJA}&lanjut=1` : page;
+const scanHint = 'Pindai QR di meja untuk memesan atau memanggil pelayan.';
 
 // ---------- Penyimpanan ----------
-const KEY_CART = `tigarasa_cart_${MEJA}`;
-const KEY_ORDERS = `tigarasa_orders_${MEJA}`;
-const KEY_REQ = `tigarasa_requests_${MEJA}`;
+let KEY_CART, KEY_ORDERS, KEY_REQ;
 const load = (k, def) => { try { return JSON.parse(localStorage.getItem(k)) ?? def; } catch { return def; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
-let cart = load(KEY_CART, []);            // [{ id, qty, note }]
+let cart = [];
 const saveCart = () => save(KEY_CART, cart);
 
 // ---------- Utilitas ----------
@@ -79,7 +77,7 @@ function renderHeader(subtitle) {
       <div><div class="brand-name">Tiga Rasa</div><div class="brand-sub">${subtitle}</div></div>
     </div>
     <div class="header-right">
-      <span class="table-badge">MEJA ${MEJA}</span>
+      <span class="table-badge">${MEJA ? `MEJA ${MEJA}` : 'Lihat menu'}</span>
       <button class="icon-btn" type="button" aria-label="Profil">${ICON.user}</button>
     </div>`;
 }
@@ -253,6 +251,7 @@ function pageMenu() {
     // Tambah ke keranjang
     const add = e.target.closest('[data-add]');
     if (add) {
+      if (!MEJA) return toast(scanHint);
       const m = findMenu(add.dataset.add);
       addToCart(m.id); draw(); toast(`${m.name} ditambahkan`);
     }
@@ -557,11 +556,8 @@ function pageBantuan() {
   document.getElementById('meja-title').textContent = `Meja ${MEJA} Terhubung`;
 
   const COOLDOWN_DURATION_MS = 3 * 60 * 1000; // Jeda 3 menit
-  const KEY_COOLDOWN = `tigarasa_help_cooldown_${MEJA}`;
-  const KEY_LAST_REQ = `tigarasa_help_last_req_${MEJA}`;
-  const KEY_STATUS = `tigarasa_help_status_${MEJA}`;
-  const KEY_REPLY = `tigarasa_help_reply_${MEJA}`;
-  const KEY_REQ_TIME = `tigarasa_help_time_${MEJA}`;
+  const prefix = `help:${history.state.visit}:`;
+  const KEY_COOLDOWN = prefix + 'cooldown', KEY_LAST_REQ = prefix + 'last', KEY_STATUS = prefix + 'status', KEY_REPLY = prefix + 'reply', KEY_REQ_TIME = prefix + 'time';
 
   const noteInput = document.getElementById('req-note');
   const submitBtn = document.getElementById('btn-submit-help');
@@ -716,6 +712,10 @@ function pageBantuan() {
       } else if (!cur.includes(chipText)) {
         noteInput.value = `${cur}, ${chipText}`;
       }
+      if (btn.hasAttribute('data-send')) {
+        noteInput.value = chipText;
+        updateState(); submitBtn.click(); return;
+      }
       noteInput.focus();
       updateState();
     });
@@ -772,7 +772,7 @@ function pageBantuan() {
 
 
   // ── FITUR RATING & ULASAN PELANGGAN CAFE 3 RASA ──
-  const KEY_RATING = `tigarasa_rating_${MEJA}`;
+  const KEY_RATING = `tigarasa_rating_${history.state?.visit}`;
   const starBtns = document.querySelectorAll('.star-btn');
   const starScoreText = document.getElementById('star-score-text');
   const aspectChips = document.querySelectorAll('.aspect-chip');
@@ -926,9 +926,6 @@ function pageBantuan() {
 }
 
 // Inisialisasi koneksi Socket.io ke room meja saat ini
-if (window.Cafe3RasaAPI && window.Cafe3RasaAPI.initTableSocket) {
-  window.Cafe3RasaAPI.initTableSocket(MEJA);
-}
 
 // ---------- Jalankan sesuai halaman ----------
 const PAGES = { menu: pageMenu, pesanan: pagePesanan, status: pageStatus, bantuan: pageBantuan };
@@ -936,6 +933,42 @@ const PAGES = { menu: pageMenu, pesanan: pagePesanan, status: pageStatus, bantua
 let SERVER_CATEGORIES = null; // diisi saat boot dari database
 
 (async function boot() {
+  const page = document.body.dataset.page;
+  let hint = scanHint;
+  if (MEJA) {
+    const key = `visit:${MEJA}`;
+    const token = history.state?.visit || (params.has('lanjut') && sessionStorage.getItem(key));
+    try {
+      if (params.has('lanjut') && !token) throw Error(scanHint);
+      const sync = async () => {
+        const response = await fetch(`${API_BASE_URL}/tables/${MEJA}/visit`, { cache: 'no-store', headers: { 'X-Table-Visit': history.state?.visit || token || '' } });
+        const data = await response.json();
+        if (!response.ok) throw Object.assign(Error(data.message), {status:response.status});
+        return data;
+      };
+      const visit = await sync();
+      sessionStorage.setItem(key, visit.token);
+      history.replaceState({visit:visit.token}, '');
+      KEY_CART = `cart:${visit.token}`; KEY_ORDERS = `orders:${visit.token}`; KEY_REQ = `requests:${visit.token}`;
+      cart = load(KEY_CART, []);
+      const bill = document.querySelector('[data-text^="Minta Bill"]');
+      if (bill) bill.hidden = !visit.canBill;
+      const refresh = async () => {
+        if (document.hidden) return;
+        try { const v = await sync(); if (bill) bill.hidden = !v.canBill; }
+        catch(e) { if ([410,404].includes(e.status)) location.reload(); else if (bill) bill.hidden = true; }
+      };
+      setInterval(refresh, 5000);
+      document.addEventListener('visibilitychange', refresh);
+      window.Cafe3RasaAPI.initTableSocket(MEJA);
+    } catch(e) { MEJA = null; hint = e.status ? e.message : `Meja belum terverifikasi. ${scanHint}`; }
+  }
+  if (!MEJA && page !== 'menu') {
+    renderHeader('Menu pelanggan'); renderNav(page);
+    const main = document.querySelector('main'); main.textContent = hint;
+    const link = document.createElement('a'); link.href = 'index.html'; link.textContent = ' Lihat menu'; main.append(link);
+    return;
+  }
   // Ambil menu terbaru dari database (harga, stok, menu baru dari admin).
   // Jika server tidak bisa dihubungi, web tetap jalan dengan data bawaan data.js.
   if (window.Cafe3RasaAPI && window.Cafe3RasaAPI.apiLoadMenu) {
@@ -955,6 +988,7 @@ let SERVER_CATEGORIES = null; // diisi saat boot dari database
   }
 
   PAGES[document.body.dataset.page]?.();
+  if (!MEJA) document.getElementById('welcome-text').textContent = hint;
 
   // Menu diubah admin/kasir saat halaman menu terbuka -> muat ulang agar data selalu terbaru
   window.addEventListener('cafe3rasa:menu_changed', () => {

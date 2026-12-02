@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
+import { checkVisit } from '../utils/visit.js';
 import prisma from '../config/prisma.js';
 import { emitToCashier, emitToTable, emitToAll } from '../socket/index.js';
 import { AppError, normalizeTableNumber } from '../utils/http.js';
@@ -101,7 +102,7 @@ export const createOrder = async (req: Request, res: Response) => {
   const table = await prisma.table.findUnique({ where: { number: tableNumber }, include: { currentOrder: true } });
   if (!table) throw new AppError(404, `Meja ${tableNumber} tidak ditemukan`);
 
-  const isAddOn = !!table.currentOrder && isOrderActive(table.currentOrder);
+  checkVisit(req, table);
 
   // Validasi menu & harga dilakukan di luar transaksi (hanya membaca) agar transaksi singkat
   const items = await buildOrderItems(prisma, data.items);
@@ -109,10 +110,14 @@ export const createOrder = async (req: Request, res: Response) => {
   const order = await withOrderNumberRetry(() =>
     prisma.$transaction(async (tx) => {
       const now = new Date();
+      const locked = await tx.table.update({ where: { id: table.id }, data: { visitVersion: { increment: 0 } }, include: { currentOrder: true } });
+      checkVisit(req, locked);
+      const isAddOn = !!locked.currentOrder && isOrderActive(locked.currentOrder);
+      if (locked.currentOrder && !isAddOn) throw new AppError(409, 'Tunggu kasir mengosongkan meja sebelum memulai pesanan baru.');
 
       let orderId: string;
       if (isAddOn) {
-        orderId = table.currentOrder!.id;
+        orderId = locked.currentOrder!.id;
         await tx.orderItem.createMany({ data: items.map((i) => ({ ...i, orderId })) });
         await tx.order.update({
           where: { id: orderId },
@@ -149,6 +154,7 @@ export const createOrder = async (req: Request, res: Response) => {
   );
 
   const payload = serializeOrder(order);
+  const isAddOn = table.currentOrderId === order.id;
   emitToCashier('new_order', { ...payload, isAddOn });
   broadcastTableStatus(table, 'BARU_PESAN');
 
@@ -172,6 +178,7 @@ export const getActiveOrderForTable = async (req: Request, res: Response) => {
   if (!table) throw new AppError(404, `Meja ${tableNumber} tidak ditemukan`);
 
   const order = table.currentOrder;
+  checkVisit(req, table);
   return res.json({
     success: true,
     data: order && order.status !== 'DIBATALKAN' ? serializeOrder(order) : null,
@@ -454,7 +461,7 @@ export const cancelOrder = async (req: Request, res: Response) => {
     if (isCurrent) {
       await tx.table.update({
         where: { id: existing.tableId },
-        data: { status: 'KOSONG', activeSince: null, currentOrderId: null },
+        data: { status: 'KOSONG', activeSince: null, currentOrderId: null, visitVersion: { increment: 1 } },
       });
     }
     return updated;

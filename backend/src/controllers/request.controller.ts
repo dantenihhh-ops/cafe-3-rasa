@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
+import { checkVisit } from '../utils/visit.js';
 import prisma from '../config/prisma.js';
 import { emitToCashier, emitToTable } from '../socket/index.js';
 import { AppError, normalizeTableNumber } from '../utils/http.js';
@@ -62,9 +63,14 @@ export const createRequest = async (req: Request, res: Response) => {
   // Web lama selalu mengirim PANGGIL_PELAYAN, jadi jenis ditebak dari isi catatan
   const type = !data.type || data.type === 'PANGGIL_PELAYAN' ? detectType(data.message) : data.type;
 
-  const request = await prisma.serviceRequest.create({
+  const request = await prisma.$transaction(async tx => {
+    const current = await tx.table.update({ where: { id: table.id }, data: { visitVersion: { increment: 0 } }, include: { currentOrder: true } });
+    checkVisit(req, current);
+    if (type === 'MINTA_BILL' && (!current.currentOrder || current.currentOrder.paymentBillStatus !== 'BELUM_BAYAR' || current.currentOrder.status === 'DIBATALKAN')) throw new AppError(409, 'Belum ada tagihan yang perlu dibayar.');
+    return tx.serviceRequest.create({
     data: { tableId: table.id, type, message: data.message?.trim() || null },
     include: { table: true },
+    });
   });
 
   const payload = serializeRequest(request);

@@ -6,9 +6,8 @@
 // Jika web dibuka dari server backend (port 5000) -> pakai alamat yang sama.
 // Jika dibuka dari Live Server (port 5500) di laptop/HP -> arahkan ke port 5000 di host yang sama.
 const BACKEND_PORT = '5000';
-const SERVER_ORIGIN = window.location.port === BACKEND_PORT || window.location.port === ''
-  ? window.location.origin
-  : `${window.location.protocol}//${window.location.hostname}:${BACKEND_PORT}`;
+const SERVER_ORIGIN = window.location.port === '5500'
+  ? `${window.location.protocol}//${window.location.hostname}:${BACKEND_PORT}` : location.origin;
 
 const API_BASE_URL = `${SERVER_ORIGIN}/api`;
 const SOCKET_SERVER_URL = SERVER_ORIGIN;
@@ -16,10 +15,11 @@ const SOCKET_SERVER_URL = SERVER_ORIGIN;
 let socket = null;
 
 function normalizeTableNumber(tableNum) {
-  if (!tableNum) return '04';
-  const clean = String(tableNum).replace(/\D/g, '');
-  return clean ? clean.padStart(2, '0') : '04';
+  if (!/^\d{1,3}$/.test(tableNum) || Number(tableNum) < 1) return null;
+  return String(tableNum).padStart(2, '0');
 }
+
+const visitHeaders = () => ({ 'X-Table-Visit': history.state?.visit || '' });
 
 /**
  * Inisialisasi koneksi Socket.io untuk meja saat ini
@@ -39,7 +39,7 @@ function initTableSocket(tableNumber) {
 
     socket.on('connect', () => {
       console.log(`[Socket.io] Terhubung ke server, bergabung ke room meja: table_${tableNum}`);
-      socket.emit('join_table', tableNum);
+      socket.emit('join_table', { number: tableNum, token: history.state?.visit });
     });
 
     // Dengarkan saat kasir mengonfirmasi pesanan meja ini
@@ -112,7 +112,7 @@ async function apiCreateOrder(tableNumber, cartItems, customerNotes = '') {
 
     const res = await fetch(`${API_BASE_URL}/orders`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...visitHeaders() },
       body: JSON.stringify(payload),
     });
 
@@ -138,7 +138,7 @@ async function apiCreateServiceRequest(tableNumber, type, message = '') {
 
     const res = await fetch(`${API_BASE_URL}/requests`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...visitHeaders() },
       body: JSON.stringify(payload),
     });
 
@@ -208,7 +208,7 @@ async function apiLoadCategories() {
 async function apiGetActiveOrder(tableNumber) {
   try {
     const tableNum = normalizeTableNumber(tableNumber);
-    const res = await fetch(`${API_BASE_URL}/orders/table/${tableNum}/active`, { cache: 'no-store' });
+    const res = await fetch(`${API_BASE_URL}/orders/table/${tableNum}/active`, { cache: 'no-store', headers: visitHeaders() });
     return await res.json().catch(() => ({ success: false, message: `Server error (${res.status})` }));
   } catch (err) {
     return { success: false, message: 'Tidak dapat terhubung ke server kasir.' };

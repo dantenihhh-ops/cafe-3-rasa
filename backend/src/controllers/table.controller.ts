@@ -64,7 +64,7 @@ export const updateTableStatus = async (req: Request, res: Response) => {
     where: { id },
     data:
       status === 'KOSONG'
-        ? { status, activeSince: null, currentOrderId: null }
+        ? { status, activeSince: null, currentOrderId: null, visitVersion: { increment: 1 } }
         : { status, activeSince: table.activeSince ?? new Date() },
     include: tableInclude,
   });
@@ -87,7 +87,7 @@ export const clearTable = async (req: Request, res: Response) => {
 
   const updated = await prisma.table.update({
     where: { id },
-    data: { status: 'KOSONG', activeSince: null, currentOrderId: null },
+    data: { status: 'KOSONG', activeSince: null, currentOrderId: null, visitVersion: { increment: 1 } },
     include: tableInclude,
   });
 
@@ -116,13 +116,13 @@ export const moveTable = async (req: Request, res: Response) => {
     // Lepas dulu dari meja asal (currentOrderId bersifat unik)
     const f = await tx.table.update({
       where: { id: from.id },
-      data: { status: 'KOSONG', activeSince: null, currentOrderId: null },
+      data: { status: 'KOSONG', activeSince: null, currentOrderId: null, visitVersion: { increment: 1 } },
       include: tableInclude,
     });
     await tx.order.update({ where: { id: orderId }, data: { tableId: to.id } });
     const t = await tx.table.update({
       where: { id: to.id },
-      data: { status: from.status, activeSince: from.activeSince ?? new Date(), currentOrderId: orderId },
+      data: { status: from.status, activeSince: from.activeSince ?? new Date(), currentOrderId: orderId, visitVersion: { increment: 1 } },
       include: tableInclude,
     });
     return [f, t];
