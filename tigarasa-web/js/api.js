@@ -95,32 +95,33 @@ function initTableSocket(tableNumber) {
 /**
  * Kirim pesanan baru ke backend API
  */
-async function apiCreateOrder(tableNumber, cartItems, customerNotes = '') {
+async function apiCreateOrder(tableNumber, cartItems, submissionId) {
   try {
     const tableNum = normalizeTableNumber(tableNumber);
     const payload = {
       tableNumber: tableNum,
       orderSource: 'EMENU',
-      customerNotes: customerNotes || undefined,
       // Cukup kirim ID menu, jumlah & catatan. Nama & harga diambil server dari database.
       items: cartItems.map((item) => ({
         menuItemId: String(item.id),
         quantity: Number(item.qty || 1),
+        expectedPrice: item.price,
         note: item.note || undefined,
       })),
     };
 
     const res = await fetch(`${API_BASE_URL}/orders`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...visitHeaders() },
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': submissionId, ...visitHeaders() },
       body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(10000),
     });
 
-    const data = await res.json().catch(() => ({ success: false, message: `Server error (${res.status})` }));
-    return data;
+    const data = await res.json();
+    return { ...data, status: res.status, uncertain: res.status >= 500 || res.status === 408 || (res.ok && (!data.success || !data.data?.id)) };
   } catch (err) {
     console.error('[API] Gagal mengirim pesanan ke server:', err);
-    return { success: false, message: 'Tidak dapat terhubung ke server kasir. Periksa koneksi internet.' };
+    return { success: false, uncertain: true };
   }
 }
 
@@ -245,7 +246,21 @@ async function apiLoadMenu() {
   }
 }
 
+async function apiGetServiceRequestStatus(id) {
+  try {
+    const res = await fetch(`${API_BASE_URL}/requests/${encodeURIComponent(id)}/status`, {
+      cache: 'no-store', headers: visitHeaders(), signal: AbortSignal.timeout(3500),
+    });
+    if (!res.ok) return null;
+    const result = await res.json();
+    return result.success ? result.data : null;
+  } catch {
+    return null;
+  }
+}
+
 window.Cafe3RasaAPI = {
+  apiGetServiceRequestStatus,
   apiGetActiveOrder,
   apiLoadMenu,
   apiLoadCategories,

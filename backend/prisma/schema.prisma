@@ -142,6 +142,7 @@ model Order {
   confirmedAt       DateTime?
   paidAt            DateTime?
   items             OrderItem[]
+  submissions       OrderSubmission[]
   currentForTable   Table?            @relation("TableCurrentOrder")
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
@@ -149,6 +150,16 @@ model Order {
   @@index([createdAt])
   @@index([status])
   @@map("orders")
+}
+
+model OrderSubmission {
+  id           String   @id @db.Char(36)
+  orderId      String
+  order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  visitToken   String   @db.Char(64)
+  payloadHash  String   @db.Char(64)
+
+  @@map("order_submissions")
 }
 
 model OrderItem {

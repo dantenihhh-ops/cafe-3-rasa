@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
+import { createHash } from 'node:crypto';
 import { checkVisit } from '../utils/visit.js';
 import prisma from '../config/prisma.js';
 import { emitToCashier, emitToTable, emitToAll } from '../socket/index.js';
@@ -20,6 +21,7 @@ import {
 
 const itemInputSchema = z.object({
   menuItemId: z.coerce.string().min(1, 'ID menu wajib diisi'),
+  expectedPrice: z.number().int().nonnegative().optional(),
   quantity: z.number().int().min(1, 'Jumlah minimal 1').max(99, 'Jumlah maksimal 99'),
   note: z.string().max(200, 'Catatan maksimal 200 karakter').optional(),
 });
@@ -97,6 +99,9 @@ async function withOrderNumberRetry<T>(fn: () => Promise<T>, attempts = 3): Prom
  */
 export const createOrder = async (req: Request, res: Response) => {
   const data = createOrderSchema.parse(req.body);
+  const submissionId = z.string().uuid().parse(req.get('Idempotency-Key')).toLowerCase();
+  const visitToken = req.get('X-Table-Visit') ?? '';
+  const payloadHash = createHash('sha256').update(JSON.stringify(data)).digest('hex');
   const tableNumber = normalizeTableNumber(data.tableNumber);
 
   const table = await prisma.table.findUnique({ where: { number: tableNumber }, include: { currentOrder: true } });
@@ -104,14 +109,20 @@ export const createOrder = async (req: Request, res: Response) => {
 
   checkVisit(req, table);
 
-  // Validasi menu & harga dilakukan di luar transaksi (hanya membaca) agar transaksi singkat
-  const items = await buildOrderItems(prisma, data.items);
-
-  const order = await withOrderNumberRetry(() =>
+  const { order, isAddOn, replayed } = await withOrderNumberRetry(() =>
     prisma.$transaction(async (tx) => {
       const now = new Date();
       const locked = await tx.table.update({ where: { id: table.id }, data: { visitVersion: { increment: 0 } }, include: { currentOrder: true } });
       checkVisit(req, locked);
+      // Periksa sebelum validasi menu: harga dan stok bisa berubah setelah kiriman pertama tersimpan.
+      const prior = await tx.orderSubmission.findUnique({ where: { id: submissionId }, include: { order: { include: orderInclude } } });
+      if (prior) {
+        if (prior.visitToken !== visitToken || prior.payloadHash !== payloadHash) {
+          throw new AppError(409, 'Kiriman ini tidak cocok dengan pesanan yang sedang diperiksa.');
+        }
+        return { order: prior.order, isAddOn: false, replayed: true };
+      }
+      const items = await buildOrderItems(tx, data.items);
       const isAddOn = !!locked.currentOrder && isOrderActive(locked.currentOrder);
       if (locked.currentOrder && !isAddOn) throw new AppError(409, 'Tunggu kasir mengosongkan meja sebelum memulai pesanan baru.');
 
@@ -149,18 +160,20 @@ export const createOrder = async (req: Request, res: Response) => {
         },
       });
 
-      return recalcOrderTotals(tx, orderId);
+      await tx.orderSubmission.create({ data: { id: submissionId, orderId, visitToken, payloadHash } });
+      return { order: await recalcOrderTotals(tx, orderId), isAddOn, replayed: false };
     })
   );
 
   const payload = serializeOrder(order);
-  const isAddOn = table.currentOrderId === order.id;
-  emitToCashier('new_order', { ...payload, isAddOn });
-  broadcastTableStatus(table, 'BARU_PESAN');
+  if (!replayed) {
+    emitToCashier('new_order', { ...payload, isAddOn });
+    broadcastTableStatus(table, 'BARU_PESAN');
+  }
 
-  return res.status(201).json({
+  return res.status(replayed ? 200 : 201).json({
     success: true,
-    message: isAddOn ? 'Tambahan pesanan berhasil dikirim ke kasir' : 'Pesanan berhasil dikirim ke kasir',
+    message: replayed ? 'Pesanan sudah tercatat di kasir' : isAddOn ? 'Tambahan pesanan berhasil dikirim ke kasir' : 'Pesanan berhasil dikirim ke kasir',
     data: payload,
   });
 };

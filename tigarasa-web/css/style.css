@@ -618,6 +618,15 @@ a { color: inherit; text-decoration: none; }
   gap: 10px;
 }
 .sticky-action .cta.block { justify-content: space-between; padding: 0 14px 0 20px; }
+#send-btn { min-height: 52px; height: auto; padding-block: 10px; gap: 12px; text-align: left; line-height: 1.25; }
+#send-amount { flex-shrink: 0; white-space: nowrap; }
+.cart-notice { width: min(100%, 600px); margin: 0; color: var(--navy); }
+.cart-notice:not(:empty) { padding: 10px 12px; border-left: 3px solid var(--teal); background: #edf6f4; border-radius: 6px; line-height: 1.45; }
+.cart-notice:empty { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.cart-bar .cta { min-height: 44px; }
+.stepper button[disabled] { opacity: .45; cursor: not-allowed; }
+.note input[disabled] { color: var(--muted); }
+.order-card:has(button[disabled]) .tag, .order-card:has(button[disabled]) .price { opacity: .75; }
 .cta .amount { padding: 6px 10px; border-radius: 6px; background: var(--coral-dark); font-size: 13.5px; }
 .link-btn { background: none; border: 0; color: var(--secondary); font-weight: 700; font-size: 13px; }
 
@@ -781,6 +790,7 @@ textarea.notepad:disabled {
 }
 
 /* ── Banner Cooldown & Timbal Balik Kasir 3 Menit ── */
+.cooldown-banner[hidden] { display: none; }
 .cooldown-banner {
   display: flex;
   gap: 14px;
@@ -888,6 +898,7 @@ textarea.notepad:disabled {
   color: var(--text);
   line-height: 18px;
 }
+.cooldown-timer-wrap[hidden] { display: none; }
 .cooldown-timer-wrap {
   display: flex;
   align-items: center;

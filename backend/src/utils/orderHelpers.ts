@@ -63,6 +63,7 @@ export async function recalcOrderTotals(tx: Tx, orderId: string) {
 }
 
 export interface ItemInput {
+  expectedPrice?: number;
   menuItemId: string;
   quantity: number;
   note?: string;
@@ -85,7 +86,8 @@ export async function buildOrderItems(db: Db, items: ItemInput[]) {
     const menu = byId.get(input.menuItemId);
     if (!menu) throw new AppError(400, `Menu dengan ID "${input.menuItemId}" tidak ditemukan`);
     if (!menu.isAvailable) throw new AppError(409, `Maaf, "${menu.name}" sedang habis`);
-    const unitPrice = Number(menu.price);
+      const unitPrice = Number(menu.price);
+      if (input.expectedPrice !== undefined && input.expectedPrice !== unitPrice) throw new AppError(409, `Harga ${menu.name} berubah. Periksa kembali keranjang.`);
     return {
       menuItemId: menu.id,
       name: menu.name,

@@ -86,6 +86,16 @@ CREATE TABLE `orders` (
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- CreateTable
+CREATE TABLE `order_submissions` (
+    `id` CHAR(36) NOT NULL,
+    `orderId` VARCHAR(191) NOT NULL,
+    `visitToken` CHAR(64) NOT NULL,
+    `payloadHash` CHAR(64) NOT NULL,
+    PRIMARY KEY (`id`),
+    CONSTRAINT `order_submissions_orderId_fkey` FOREIGN KEY (`orderId`) REFERENCES `orders`(`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
 CREATE TABLE `order_items` (
     `id` VARCHAR(191) NOT NULL,
     `orderId` VARCHAR(191) NOT NULL,

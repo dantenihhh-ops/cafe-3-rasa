@@ -11,7 +11,7 @@ const withMeja = (page) => MEJA ? `${page}?meja=${MEJA}&lanjut=1` : page;
 const scanHint = 'Pindai QR di meja untuk memesan atau memanggil pelayan.';
 
 // ---------- Penyimpanan ----------
-let KEY_CART, KEY_ORDERS, KEY_REQ;
+let KEY_CART, KEY_ORDERS, KEY_REQ, KEY_SUBMISSION;
 const load = (k, def) => { try { return JSON.parse(localStorage.getItem(k)) ?? def; } catch { return def; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 
@@ -25,12 +25,12 @@ const findMenu = (id) => MENU.find((m) => String(m.id) === String(id));
 const calcTax = (sub) => Math.round(sub * (typeof TAX_RATE === 'number' ? TAX_RATE : 0));
 const taxLabel = () => `Pajak PB1 (${Math.round((typeof TAX_RATE === 'number' ? TAX_RATE : 0) * 100)}%)`;
 const cartCount = () => cart.reduce((a, c) => a + c.qty, 0);
-const cartSubtotal = () => cart.reduce((a, c) => a + (findMenu(c.id)?.price || 0) * c.qty, 0);
+const cartSubtotal = () => cart.reduce((a, c) => a + (c.price ?? findMenu(c.id)?.price ?? 0) * c.qty, 0);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 function addToCart(id) {
   const item = cart.find((c) => String(c.id) === String(id));
-  if (item) item.qty += 1; else cart.push({ id, qty: 1, note: '' });
+  if (item) item.qty += 1; else cart.push({ id, qty: 1, note: '', price: findMenu(id).price, name: findMenu(id).name });
   saveCart();
 }
 function changeQty(id, delta) {
@@ -98,6 +98,7 @@ function renderCartBar() {
   const el = document.getElementById('cart-bar');
   if (!el) return;
   const n = cartCount();
+  const pending = load(KEY_SUBMISSION, null);
   document.body.classList.toggle('has-cart', n > 0);
   el.hidden = n === 0;
   el.innerHTML = n === 0 ? '' : `
@@ -109,7 +110,7 @@ function renderCartBar() {
         </div>
         <small class="muted">Meja ${MEJA} • Sedang Aktif</small>
       </div>
-      <a class="cta" href="${withMeja('pesanan.html')}">Lihat Pesanan ${ICON.arrowR}</a>
+      <a class="cta" href="${withMeja('pesanan.html')}">${pending ? 'Periksa kiriman' : 'Lihat keranjang'} ${ICON.arrowR}</a>
     </div>`;
 }
 
@@ -259,6 +260,7 @@ function pageMenu() {
     const add = e.target.closest('[data-add]');
     if (add) {
       if (!MEJA) return toast(scanHint);
+      if (load(KEY_SUBMISSION, null)) return toast('Periksa kiriman sebelumnya di keranjang sebelum menambah menu.');
       const m = findMenu(add.dataset.add);
       addToCart(m.id); draw(); toast(`${m.name} ditambahkan`);
     }
@@ -281,6 +283,11 @@ function pagePesanan() {
   const listEl = document.getElementById('order-list');
   const summaryEl = document.getElementById('summary');
   const sendBtn = document.getElementById('send-btn');
+  const notice = document.getElementById('cart-changes');
+  const sendLabel = document.getElementById('send-label');
+  let submission = load(KEY_SUBMISSION, null);
+  let sending = false;
+  if (submission) cart = submission.items.map(item => ({ ...item }));
   document.getElementById('table-badge').textContent = `MEJA ${MEJA}`;
   document.getElementById('table-badge').hidden = false;
   document.getElementById('back-link').href = withMeja('index.html');
@@ -289,10 +296,11 @@ function pagePesanan() {
 
   function draw() {
     const n = cartCount();
-    document.getElementById('menu-chosen').textContent = `${cart.length} Menu Dipilih`;
+    document.getElementById('menu-chosen').textContent = `${n} porsi`;
 
     listEl.innerHTML = cart.length ? cart.map((c) => {
-      const m = findMenu(c.id);
+      const menu = findMenu(c.id);
+      const m = {tag:'Menu', tagStyle:'navy', desc:'', ...menu, id:c.id, price:c.price ?? menu?.price ?? 0, name:c.name ?? menu?.name ?? 'Menu lama'};
       return `
       <article class="card order-card">
         <div class="order-top">
@@ -329,31 +337,46 @@ function pagePesanan() {
         <span class="label-caps" style="color:var(--text)">RINGKASAN TAGIHAN</span><small class="muted">Kalkulasi Otomatis</small>
       </div>
       <div style="padding:10px 0;border-bottom:1px solid #EEF0F3">
-        <div class="row"><span>Subtotal (${n} Item)</span><b>${rupiah(sub)}</b></div>
+        <div class="row"><span>Subtotal (${n} porsi)</span><b>${rupiah(sub)}</b></div>
         ${tax > 0 ? `<div class="row"><span>${taxLabel()}</span><b>${rupiah(tax)}</b></div>` : ''}
         <div class="row"><span>Biaya Layanan Meja</span><b style="color:var(--teal)">GRATIS (Rp 0)</b></div>
       </div>
       <div class="total"><b>TOTAL TAGIHAN</b><b>${rupiah(total)}</b></div>
       <small class="muted">${tax > 0 ? 'Sudah termasuk pajak restoran' : 'Harga pas tanpa biaya tambahan'}</small>`;
 
-    sendBtn.disabled = n === 0;
+    updateControls();
     document.getElementById('send-amount').textContent = rupiah(total);
   }
 
   listEl.addEventListener('click', (e) => {
+    if (sending || submission) return;
     const minus = e.target.closest('[data-minus]');
     const plus = e.target.closest('[data-plus]');
     if (minus) { changeQty(minus.dataset.minus, -1); draw(); }
     if (plus) { changeQty(plus.dataset.plus, +1); draw(); }
   });
   listEl.addEventListener('input', (e) => {
+    if (sending || submission) return;
     const input = e.target.closest('[data-note]');
     if (!input) return;
     const item = cart.find((c) => String(c.id) === String(input.dataset.note));
     if (item) { item.note = input.value; saveCart(); }
   });
 
-  let sending = false;
+  function updateControls() {
+    sendBtn.disabled = sending || cart.length === 0;
+    listEl.querySelectorAll('button, input').forEach(el => el.disabled = sending || !!submission);
+    sendLabel.textContent = sending ? (submission ? 'Memeriksa kiriman…' : 'Memeriksa menu…')
+      : submission ? 'Periksa kiriman' : `Kirim pesanan ke Meja ${MEJA}`;
+  }
+
+  function showNotice(text, focus = false) {
+    notice.textContent = text;
+    if (focus) notice.focus();
+  }
+
+  const waitingMessage = 'Pesanan mungkin sudah masuk. Sambungkan kembali internet, lalu tekan Periksa kiriman. Pesanan yang sama tidak akan tercatat dua kali.';
+  if (submission) showNotice(waitingMessage);
   sendBtn.addEventListener('click', async () => {
     if (!cart.length || sending) return;
     if (!window.Cafe3RasaAPI || !window.Cafe3RasaAPI.apiCreateOrder) {
@@ -363,24 +386,61 @@ function pagePesanan() {
 
     // Kunci tombol agar pesanan tidak terkirim dua kali
     sending = true;
-    sendBtn.disabled = true;
-    const amountEl = document.getElementById('send-amount');
-    const prevAmount = amountEl.textContent;
-    amountEl.textContent = 'Mengirim...';
+    updateControls();
 
-    const items = cart.map((c) => ({ ...c }));
-    const result = await window.Cafe3RasaAPI.apiCreateOrder(MEJA, items);
+    const reconcile = async () => {
+      const fresh = await window.Cafe3RasaAPI.apiLoadMenu();
+      if (!fresh) { showNotice('Menu belum bisa diperiksa. Cek koneksi, lalu coba lagi. Keranjang tetap tersimpan.', true); return false; }
+      MENU.splice(0, MENU.length, ...fresh);
+      const changes = [];
+      cart = cart.filter(c => {
+        const m = findMenu(c.id);
+        if (!m) { changes.push(`${c.name || 'Menu '+c.id} tidak tersedia dan dikeluarkan dari pesanan.`); return false; }
+        if (c.price !== m.price) changes.push(`${m.name}: ${c.price == null ? 'harga saat ini' : rupiah(c.price)+' →'} ${rupiah(m.price)}.`);
+        c.price = m.price; c.name = m.name; return true;
+      });
+      saveCart();
+      if (!changes.length) return true;
+      showNotice(changes.join(' ') + (cart.length ? ' Periksa total baru, lalu tekan Kirim pesanan jika setuju.' : ' Pilih menu lain untuk melanjutkan.'), true);
+      return false;
+    };
+    if (!submission) {
+      if (!await reconcile()) { sending = false; draw(); return; }
+      submission = load(KEY_SUBMISSION, null);
+      if (!submission) {
+        const bytes = crypto.getRandomValues(new Uint8Array(16));
+        bytes[6] = (bytes[6] & 15) | 64;
+        bytes[8] = (bytes[8] & 63) | 128;
+        const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+        const id = `${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
+        submission = { id, items: cart.map(c => ({ ...c })) };
+        save(KEY_SUBMISSION, submission);
+        if (load(KEY_SUBMISSION, null)?.id !== id) {
+          submission = null; sending = false; draw();
+          showNotice('Browser tidak bisa menyimpan kiriman. Aktifkan penyimpanan situs sebelum memesan.', true);
+          return;
+        }
+      }
+    }
+    const items = submission.items;
+    const result = await window.Cafe3RasaAPI.apiCreateOrder(MEJA, items, submission.id);
 
-    if (!result || !result.success) {
-      // Pesanan TIDAK tersimpan di server -> keranjang dipertahankan
+    if (!result || result.uncertain || !result.success) {
+      if (!result || result.uncertain) {
+        showNotice(waitingMessage, true);
+      } else {
+        save(KEY_SUBMISSION, null);
+        submission = null;
+        showNotice(result.message || 'Pesanan belum bisa dikirim.', true);
+        if (result.status === 409) await reconcile();
+        if (result.status === 410) { location.reload(); return; }
+      }
       sending = false;
-      sendBtn.disabled = false;
-      amountEl.textContent = prevAmount;
-      toast((result && result.message) || 'Pesanan gagal dikirim. Coba lagi.');
+      draw();
       return;
     }
 
-    const sub = items.reduce((a, c) => a + (findMenu(c.id)?.price || 0) * c.qty, 0);
+    const sub = items.reduce((a, c) => a + c.price * c.qty, 0);
     const order = {
       id: `#${result.data.orderNumber}`,
       serverId: result.data.id,
@@ -393,6 +453,7 @@ function pagePesanan() {
     orders.unshift(order);
     save(KEY_ORDERS, orders);
     cart = []; saveCart();
+    save(KEY_SUBMISSION, null);
     location.href = withMeja('status.html') + '&baru=1';
   });
 
@@ -481,12 +542,12 @@ function pageStatus() {
           <b>Status Bayar: <span class="tag ${isPaid ? 'teal' : 'navy'}" style="font-size:11px${isPaid ? ';background:var(--teal);color:#fff' : ''}">${isPaid ? `LUNAS${method ? ' • ' + method.toUpperCase() : ''}` : 'BELUM BAYAR'}</span></b>
           <p>${isPaid
             ? 'Pembayaran sudah diterima kasir. Terima kasih telah bersantap di Cafe 3 Rasa!'
-            : 'Bayar dengan Cash atau Transfer langsung di kasir atau kepada staf. Tekan Minta Bill di halaman Bantuan bila sudah selesai.'}</p>
+            : 'Bayar langsung ke pelayan atau kasir. Pilih Minta tagihan di halaman Bantuan bila sudah selesai.'}</p>
         </div>
       </section>
 
       ${o.status !== 'DIBATALKAN' && !isPaid
-        ? `<a class="cta block" style="justify-content:center;background:var(--coral-dark)" href="${withMeja('index.html')}">${ICON.plus} Tambah Menu / Pesanan Lain (Add-on)</a>`
+        ? `<a class="cta block" style="justify-content:center;background:var(--coral-dark)" href="${withMeja('index.html')}">${ICON.plus} Tambah pesanan</a>`
         : `<a class="cta block teal" style="justify-content:center" href="${withMeja('index.html')}">Lihat Menu</a>`}`;
 
     if (timerId) { clearInterval(timerId); timerId = null; }
@@ -567,6 +628,7 @@ function pageBantuan() {
   const COOLDOWN_DURATION_MS = 3 * 60 * 1000; // Jeda 3 menit
   const prefix = `help:${history.state.visit}:`;
   const KEY_COOLDOWN = prefix + 'cooldown', KEY_LAST_REQ = prefix + 'last', KEY_STATUS = prefix + 'status', KEY_REPLY = prefix + 'reply', KEY_REQ_TIME = prefix + 'time';
+  const KEY_REQUEST_ID = prefix + 'request-id';
 
   const noteInput = document.getElementById('req-note');
   const submitBtn = document.getElementById('btn-submit-help');
@@ -586,6 +648,7 @@ function pageBantuan() {
   const cashierReplyText = document.getElementById('cashier-reply-text');
 
   function getRemainingSeconds() {
+    if (localStorage.getItem(KEY_STATUS) === 'SELESAI') return 0;
     const expireTime = Number(localStorage.getItem(KEY_COOLDOWN) || 0);
     const diff = expireTime - Date.now();
     return diff > 0 ? Math.ceil(diff / 1000) : 0;
@@ -603,13 +666,13 @@ function pageBantuan() {
 
   function updateState() {
     const remaining = getRemainingSeconds();
+    const status = localStorage.getItem(KEY_STATUS) || 'MENUNGGU';
+    const lastText = localStorage.getItem(KEY_LAST_REQ);
     const text = noteInput.value.trim();
     charCurrent.textContent = noteInput.value.length;
 
-    if (remaining > 0) {
-      // Jeda 3 menit aktif
-      const lastText = localStorage.getItem(KEY_LAST_REQ) || 'Bantuan staf meja';
-      const status = localStorage.getItem(KEY_STATUS) || 'MENUNGGU';
+    cooldownTimerEl.parentElement.hidden = remaining === 0;
+    if (lastText && (remaining > 0 || status === 'SELESAI')) {
       const reply = localStorage.getItem(KEY_REPLY) || 'Permintaan telah masuk di layar dashboard kasir.';
       const timeStr = localStorage.getItem(KEY_REQ_TIME) || 'Baru saja';
 
@@ -625,27 +688,17 @@ function pageBantuan() {
         feedbackBadge.textContent = 'SELESAI DITANGANI';
         feedbackTitle.textContent = 'Permintaan Anda Sudah Ditangani';
         cashierReplyStatus.textContent = 'Selesai';
-        cashierReplyText.textContent = reply;
-
-        notepadStatus.textContent = 'Selesai';
-        notepadStatus.style.borderColor = 'var(--teal)';
-        notepadStatus.style.color = 'var(--teal)';
-
-        submitBtn.disabled = true;
-        submitBtn.classList.remove('active-ready');
-        submitBtn.classList.add('in-cooldown');
-        submitIcon.innerHTML = SVG_CLOCK;
-        submitText.textContent = `Bisa Minta Lagi (Jeda ${formatTime(remaining)})`;
+        cashierReplyText.textContent = 'Permintaan selesai. Kamu bisa mengirim permintaan baru jika perlu.';
       } else if (status === 'DIKONFIRMASI') {
         // Kasir telah mengkonfirmasi & memberi timbal balik!
         cooldownBanner.classList.add('confirmed');
         feedbackBadge.classList.add('confirmed');
         feedbackBadge.textContent = 'DIKONFIRMASI KASIR';
-        feedbackTitle.textContent = 'Staf Sedang Menuju ke Meja Anda';
+        feedbackTitle.textContent = 'Permintaan dikonfirmasi kasir';
         cashierReplyStatus.textContent = 'Sedang Ditangani';
         cashierReplyText.textContent = reply;
 
-        notepadStatus.textContent = 'Staf Menuju Meja';
+        notepadStatus.textContent = 'Dikonfirmasi';
         notepadStatus.style.borderColor = 'var(--teal)';
         notepadStatus.style.color = 'var(--teal)';
 
@@ -653,7 +706,7 @@ function pageBantuan() {
         submitBtn.classList.remove('active-ready');
         submitBtn.classList.add('in-cooldown');
         submitIcon.innerHTML = SVG_CLOCK;
-        submitText.textContent = `Staf Menuju Meja (Jeda ${formatTime(remaining)})`;
+        submitText.textContent = `Dikonfirmasi (jeda ${formatTime(remaining)})`;
       } else {
         // Masih menunggu konfirmasi kasir
         cooldownBanner.classList.remove('confirmed');
@@ -674,13 +727,12 @@ function pageBantuan() {
         submitText.textContent = `Menunggu Kasir (Jeda ${formatTime(remaining)})`;
       }
 
-      quickChips.forEach((btn) => btn.disabled = true);
-      noteInput.disabled = true;
     } else {
-      // ── Tidak dalam jeda (bisa meminta bantuan) ──
       cooldownBanner.hidden = true;
-      quickChips.forEach((btn) => btn.disabled = false);
-      noteInput.disabled = false;
+    }
+    quickChips.forEach((btn) => btn.disabled = remaining > 0 || requesting);
+    noteInput.disabled = remaining > 0 || requesting;
+    if (remaining === 0) {
 
       if (text.length > 0) {
         // Papan pesan terisi -> Tombol aktif!
@@ -688,14 +740,14 @@ function pageBantuan() {
         notepadStatus.style.borderColor = 'var(--teal)';
         notepadStatus.style.color = 'var(--teal)';
 
-        submitBtn.disabled = false;
+        submitBtn.disabled = requesting;
         submitBtn.classList.remove('in-cooldown');
         submitBtn.classList.add('active-ready');
         submitIcon.innerHTML = SVG_SEND;
-        submitText.textContent = 'Kirim Permintaan Bantuan Sekarang';
+        submitText.textContent = 'Kirim permintaan';
       } else {
         // Papan pesan kosong -> Tombol nonaktif
-        notepadStatus.textContent = 'Notepad Kosong';
+        notepadStatus.textContent = 'Belum ada catatan';
         notepadStatus.style.borderColor = 'var(--border-subtle)';
         notepadStatus.style.color = 'var(--muted)';
 
@@ -721,10 +773,6 @@ function pageBantuan() {
       } else if (!cur.includes(chipText)) {
         noteInput.value = `${cur}, ${chipText}`;
       }
-      if (btn.hasAttribute('data-send')) {
-        noteInput.value = chipText;
-        updateState(); submitBtn.click(); return;
-      }
       noteInput.focus();
       updateState();
     });
@@ -742,8 +790,8 @@ function pageBantuan() {
       return;
     }
     requesting = true;
-    submitBtn.disabled = true;
-    const result = await window.Cafe3RasaAPI.apiCreateServiceRequest(MEJA, 'PANGGIL_PELAYAN', text);
+    updateState();
+    const result = await window.Cafe3RasaAPI.apiCreateServiceRequest(MEJA, /minta tagihan/i.test(text) ? 'MINTA_BILL' : 'PANGGIL_PELAYAN', text);
     requesting = false;
     if (!result || !result.success) {
       submitBtn.disabled = false;
@@ -757,8 +805,9 @@ function pageBantuan() {
 
     localStorage.setItem(KEY_COOLDOWN, String(expireTime));
     localStorage.setItem(KEY_LAST_REQ, text);
+    localStorage.setItem(KEY_REQUEST_ID, result.data.id);
     localStorage.setItem(KEY_STATUS, 'MENUNGGU');
-    localStorage.setItem(KEY_REPLY, 'Permintaan telah masuk di layar dashboard kasir. Kasir sedang menugaskan staf.');
+    localStorage.setItem(KEY_REPLY, 'Permintaan sudah diterima sistem dan menunggu konfirmasi kasir.');
     localStorage.setItem(KEY_REQ_TIME, nowStr);
 
     // Simpan ke riwayat permintaan meja
@@ -913,21 +962,44 @@ function pageBantuan() {
   loadSavedRating();
 
   // Dengarkan balasan konfirmasi bantuan kasir secara real-time dari Socket.io
-  window.addEventListener('cafe3rasa:service_confirmed', (e) => {
-    const detail = e.detail;
-    localStorage.setItem(KEY_STATUS, 'DIKONFIRMASI');
-    localStorage.setItem(KEY_REPLY, detail.responseMessage || `Kasir mengonfirmasi: Staf pelayan sedang menuju ke Meja ${MEJA}.`);
-    toast(`Kasir mengonfirmasi: ${detail.responseMessage || 'Staf sedang menuju meja'}`);
+  function matchesLastRequest(detail) {
+    const id = localStorage.getItem(KEY_REQUEST_ID);
+    return !!detail?.id && (id ? detail.id === id : !!detail.message && detail.message === localStorage.getItem(KEY_LAST_REQ));
+  }
+  function applyRequestStatus(detail) {
+    if (!matchesLastRequest(detail) || localStorage.getItem(KEY_STATUS) === 'SELESAI') return;
+    if (detail.status === 'SELESAI') {
+      localStorage.setItem(KEY_STATUS, 'SELESAI');
+      localStorage.removeItem(KEY_COOLDOWN);
+      toast('Permintaan bantuan Anda sudah selesai ditangani');
+    } else if (detail.status === 'DIKONFIRMASI') {
+      const reply = detail.responseMessage || 'Kasir telah mengonfirmasi permintaan.';
+      if (localStorage.getItem(KEY_STATUS) === 'DIKONFIRMASI' && localStorage.getItem(KEY_REPLY) === reply) return;
+      localStorage.setItem(KEY_STATUS, 'DIKONFIRMASI');
+      localStorage.setItem(KEY_REPLY, reply);
+      toast(reply);
+    } else return;
     updateState();
-  });
+  }
 
-  window.addEventListener('cafe3rasa:service_completed', (e) => {
-    const detail = e.detail || {};
-    localStorage.setItem(KEY_STATUS, 'SELESAI');
-    localStorage.setItem(KEY_REPLY, detail.responseMessage || `Permintaan Meja ${MEJA} sudah selesai ditangani. Terima kasih!`);
-    toast('Permintaan bantuan Anda sudah selesai ditangani');
-    updateState();
-  });
+  window.addEventListener('cafe3rasa:service_confirmed', (e) => applyRequestStatus({ ...e.detail, status: 'DIKONFIRMASI' }));
+  window.addEventListener('cafe3rasa:service_completed', (e) => applyRequestStatus({ ...e.detail, status: 'SELESAI' }));
+
+  let checkingRequest = false;
+  async function syncRequestStatus() {
+    const id = localStorage.getItem(KEY_REQUEST_ID);
+    if (!id || checkingRequest || document.hidden || localStorage.getItem(KEY_STATUS) === 'SELESAI') return;
+    checkingRequest = true;
+    try {
+      const status = await window.Cafe3RasaAPI.apiGetServiceRequestStatus(id);
+      if (status) applyRequestStatus(status);
+    } finally {
+      checkingRequest = false;
+    }
+  }
+  void syncRequestStatus();
+  setInterval(syncRequestStatus, 4000);
+  document.addEventListener('visibilitychange', syncRequestStatus);
 
   // Jalankan awal dan update timer setiap detik
   updateState();
@@ -959,8 +1031,9 @@ let SERVER_CATEGORIES = null; // diisi saat boot dari database
       sessionStorage.setItem(key, visit.token);
       history.replaceState({visit:visit.token}, '');
       KEY_CART = `cart:${visit.token}`; KEY_ORDERS = `orders:${visit.token}`; KEY_REQ = `requests:${visit.token}`;
+      KEY_SUBMISSION = `submission:${visit.token}`;
       cart = load(KEY_CART, []);
-      const bill = document.querySelector('[data-text^="Minta Bill"]');
+      const bill = document.querySelector('[data-text="Minta tagihan"]');
       if (bill) bill.hidden = !visit.canBill;
       const refresh = async () => {
         if (document.hidden) return;
@@ -973,6 +1046,7 @@ let SERVER_CATEGORIES = null; // diisi saat boot dari database
     } catch(e) { MEJA = null; visitError = true; hint = e.status ? e.message : `Meja belum terverifikasi. ${scanHint}`; }
   }
   if (!MEJA && page !== 'menu') {
+    if (page === 'pesanan') document.querySelector('.sticky-action').remove();
     const help = page === 'bantuan';
     renderHeader(help ? 'Bantuan' : 'Pesanan'); renderNav(page);
     document.querySelector('main').innerHTML = visitPanel(help ? 'Butuh bantuan di meja?' : 'Pesanan meja kamu', visitError ? hint : help ? 'Buka kamera HP dan pindai QR di meja untuk memanggil pelayan.' : 'Pindai QR di meja, lalu pilih menu. Setelah dikirim, pesananmu bisa dipantau di sini.', { help });
@@ -988,13 +1062,6 @@ let SERVER_CATEGORIES = null; // diisi saat boot dari database
     SERVER_CATEGORIES = await window.Cafe3RasaAPI.apiLoadCategories();
   }
 
-  // Item keranjang yang menunya sudah habis / dihapus admin dibuang dari keranjang
-  const before = cart.length;
-  cart = cart.filter((c) => findMenu(c.id));
-  if (cart.length !== before) {
-    saveCart();
-    setTimeout(() => toast('Beberapa menu di keranjang sudah tidak tersedia dan dihapus'), 300);
-  }
 
   PAGES[document.body.dataset.page]?.();
   if (!MEJA) document.getElementById('welcome-text').textContent = hint;
