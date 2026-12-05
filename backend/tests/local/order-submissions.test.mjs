@@ -45,6 +45,12 @@ test('cashier confirms only the reviewed customer submissions', async () => {
     assert.equal(partial.status, 'MENUNGGU_KONFIRMASI');
     assert.deepEqual(partial.submissions.filter(s => !s.confirmedAt).map(s => s.id), [ids[2]]);
     assert.equal((await staff(path + '/confirm', 'PATCH', { submissionIds: [ids[2]] })).data.status, 'DIPROSES');
+    // A matching cashier addition must not increase the quantity in an already confirmed QR batch.
+    const added = await staff(path + '/items', 'POST', { items: [{ menuItemId, quantity: 1, note: 'awal' }] });
+    assert.equal(added.status, 201);
+    const after = (await staff(path)).data;
+    assert.equal(after.itemCount, 4);
+    assert.equal(after.submissions.find(s => s.id === ids[0]).items[0].quantity, 1);
   } finally {
     assert.equal((await staff(path + '/cancel', 'PATCH')).status, 200);
   }

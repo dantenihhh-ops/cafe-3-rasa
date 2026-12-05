@@ -301,8 +301,23 @@ export const addOrderItems = async (req: Request, res: Response) => {
   const built = await buildOrderItems(prisma, items);
 
   const order = await prisma.$transaction(async (tx) => {
-    assertEditable(await lockOrder(tx, existing));
-    await tx.orderItem.createMany({ data: built.map((i) => ({ ...i, orderId: existing.id })) });
+    const current = await lockOrder(tx, existing);
+    assertEditable(current);
+    const cashierItems = current.items.filter(i => !i.submissionId);
+    for (const item of built) {
+      const same = cashierItems.find(i =>
+        i.menuItemId === item.menuItemId && i.unitPrice === item.unitPrice && i.note === item.note
+      );
+      if (!same) {
+        cashierItems.push(await tx.orderItem.create({ data: { ...item, orderId: current.id } }));
+        continue;
+      }
+      const quantity = same.quantity + item.quantity;
+      if (quantity > 99) throw new AppError(409, 'Jumlah maksimal 99 porsi per item.');
+      const subtotal = same.unitPrice * BigInt(quantity);
+      await tx.orderItem.update({ where: { id: same.id }, data: { quantity, subtotal } });
+      same.quantity = quantity;
+    }
     return recalcOrderTotals(tx, existing.id);
   });
 

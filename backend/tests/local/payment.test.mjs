@@ -28,9 +28,15 @@ test('payment checks the reviewed total and preserves the first confirmed paymen
   try {
     const updated = await call(path + '/items', 'POST', { items: [item] });
     assert.equal(updated.status, 201);
+    assert.deepEqual(updated.data.items.map(row => row.quantity), [2]);
+    assert.equal(updated.data.items[0].id, created.data.items[0].id);
+    assert.equal(updated.data.items[0].subtotal, created.data.items[0].subtotal * 2);
+    const withNote = await call(path + '/items', 'POST', { items: [{ ...item, note: 'Tanpa sambal' }] });
+    assert.equal(withNote.status, 201);
+    assert.deepEqual(withNote.data.items.map(row => [row.quantity, row.note]), [[2, null], [1, 'Tanpa sambal']]);
     assert.equal((await pay(created.data.total)).status, 409);
     assert.equal((await call(path)).data.paymentBillStatus, 'BELUM_BAYAR');
-    const total = updated.data.total;
+    const total = withNote.data.total;
     const attempts = await Promise.all([pay(total), pay(total)]);
     assert.deepEqual(attempts.map(r => r.status), [200, 200]);
     assert.ok(attempts[0].data.paidAt);

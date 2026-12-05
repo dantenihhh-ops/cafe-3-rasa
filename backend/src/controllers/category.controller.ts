@@ -54,6 +54,20 @@ export const createCategory = async (req: Request, res: Response) => {
   return res.status(201).json({ success: true, message: `Kategori "${created.name}" ditambahkan`, data: created });
 };
 
+/** PATCH /api/categories/:id (admin) — pertahankan ID dan tautan produk */
+export const updateCategory = async (req: Request, res: Response) => {
+  const { name } = categoryInputSchema.pick({ name: true }).parse(req.body);
+  const slug = slugify(name);
+  if (!slug) throw new AppError(400, 'Nama kategori tidak valid');
+  const id = req.params.id;
+  if (!await prisma.category.findUnique({ where: { id } })) throw new AppError(404, 'Kategori tidak ditemukan');
+  const exists = await prisma.category.findFirst({ where: { id: { not: id }, OR: [{ slug }, { name }] } });
+  if (exists) throw new AppError(409, `Kategori "${name}" sudah ada`);
+  const data = await prisma.category.update({ where: { id }, data: { name, slug } });
+  emitToAll('menu_changed', { action: 'category_updated', id });
+  return res.json({ success: true, message: `Kategori "${name}" diperbarui`, data });
+};
+
 /** DELETE /api/categories/:id (admin) — ditolak jika kategori masih berisi produk */
 export const deleteCategory = async (req: Request, res: Response) => {
   const category = await prisma.category.findUnique({
