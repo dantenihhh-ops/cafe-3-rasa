@@ -6,8 +6,13 @@
 // Jika web dibuka dari server backend (port 5000) -> pakai alamat yang sama.
 // Jika dibuka dari Live Server (port 5500) di laptop/HP -> arahkan ke port 5000 di host yang sama.
 const BACKEND_PORT = '5000';
-const SERVER_ORIGIN = window.location.port === '5500'
-  ? `${window.location.protocol}//${window.location.hostname}:${BACKEND_PORT}` : location.origin;
+// Preview statis lokal (mis. `python -m http.server 5012`) tetap memakai
+// backend lab di 5010. Tanpa ini, halaman terlihat tetapi katalog jatuh ke
+// fallback karena request API ikut diarahkan ke port file-server.
+const isLocalPreview = ['localhost', '127.0.0.1'].includes(window.location.hostname)
+  && window.location.port && window.location.port !== '5010' && window.location.port !== BACKEND_PORT;
+const SERVER_ORIGIN = window.location.port === '5500' || isLocalPreview
+  ? `${window.location.protocol}//${window.location.hostname}:${isLocalPreview ? '5010' : BACKEND_PORT}` : location.origin;
 
 const API_BASE_URL = `${SERVER_ORIGIN}/api`;
 const SOCKET_SERVER_URL = SERVER_ORIGIN;
@@ -147,7 +152,7 @@ async function apiCreateServiceRequest(tableNumber, type, message = '') {
     return data;
   } catch (err) {
     console.error('[API] Gagal mengirim permintaan bantuan:', err);
-    return { success: false, message: err.message };
+    return { success: false, message: 'Belum bisa memastikan permintaan terkirim. Cek koneksi sebelum mencoba lagi.' };
   }
 }
 

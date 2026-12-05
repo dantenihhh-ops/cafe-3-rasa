@@ -94,7 +94,7 @@ function renderNav(active) {
   ).join('');
 }
 
-function renderCartBar() {
+function renderCartBar(added = false) {
   const el = document.getElementById('cart-bar');
   if (!el) return;
   const n = cartCount();
@@ -102,13 +102,10 @@ function renderCartBar() {
   document.body.classList.toggle('has-cart', n > 0);
   el.hidden = n === 0;
   el.innerHTML = n === 0 ? '' : `
-    <div class="inner">
-      <div>
-        <div style="display:flex;align-items:center;gap:10px">
-          <span class="cart-count">${ICON.bag}${n} Item</span>
-          <span class="cart-total">${rupiah(cartSubtotal())}</span>
-        </div>
-        <small class="muted">Meja ${MEJA} • Sedang Aktif</small>
+    <div class="inner${added ? ' cart-added' : ''}">
+      <div class="cart-meta">
+        <span class="cart-count">${ICON.bag}${n} porsi</span>
+        <strong class="cart-total">${rupiah(cartSubtotal())}</strong>
       </div>
       <a class="cta" href="${withMeja('pesanan.html')}">${pending ? 'Periksa kiriman' : 'Lihat keranjang'} ${ICON.arrowR}</a>
     </div>`;
@@ -128,7 +125,7 @@ function visitPanel(title, description, { help = false, label = 'Jelajahi menu' 
 function pageMenu() {
   renderHeader('Menu');
   renderNav('menu');
-  document.getElementById('welcome-text').textContent = `Selamat Datang di Tiga Rasa • Meja ${MEJA}`;
+  if (MEJA) document.getElementById('welcome-text').textContent = 'Pilih hidangan untuk meja kamu.';
 
   // Kategori dari database (urutan sesuai admin); hanya yang punya menu tersedia.
   // Jika server tidak bisa dihubungi, pakai kategori bawaan + kategori dari menu.
@@ -213,8 +210,8 @@ function pageMenu() {
           <h4>${esc(m.name)}</h4>
           <p class="clamp2">${esc(m.desc)}</p>
           <div class="price-row">
-            <div><div class="price">${rupiah(m.price)}</div>${q ? `<span class="in-cart">${q} di keranjang</span>` : ''}</div>
-            ${MEJA ? `<button class="add-btn sm" type="button" data-add="${m.id}" aria-label="Tambah ${esc(m.name)}">${ICON.plus}</button>` : ''}
+            <div><div class="price">${rupiah(m.price)}</div><span class="in-cart" ${q ? '' : 'hidden'}>${q} di keranjang</span></div>
+            ${MEJA ? `<button class="add-btn" type="button" data-add="${m.id}" aria-label="Tambah ${esc(m.name)}">${ICON.plus}</button>` : ''}
           </div>
         </div>
       </article>`;
@@ -262,7 +259,12 @@ function pageMenu() {
       if (!MEJA) return toast(scanHint);
       if (load(KEY_SUBMISSION, null)) return toast('Periksa kiriman sebelumnya di keranjang sebelum menambah menu.');
       const m = findMenu(add.dataset.add);
-      addToCart(m.id); draw(); toast(`${m.name} ditambahkan`);
+      addToCart(m.id);
+      const count = add.closest('.price-row').querySelector('.in-cart');
+      count.textContent = `${qtyOf(m.id)} di keranjang`;
+      count.hidden = false;
+      renderCartBar(true);
+      document.getElementById('cart-feedback').textContent = `${m.name} ditambahkan. ${cartCount()} porsi di keranjang.`;
     }
   });
 
@@ -313,13 +315,13 @@ function pagePesanan() {
         </div>
         <div class="qty-row">
           <span class="muted" style="font-size:13.5px">Jumlah:</span>
-          <div style="display:flex;align-items:center;gap:14px">
+          <div class="qty-controls">
             <div class="stepper">
               <button type="button" data-minus="${m.id}" aria-label="Kurangi ${esc(m.name)}">−</button>
               <span>${c.qty}</span>
               <button type="button" data-plus="${m.id}" aria-label="Tambah ${esc(m.name)}">+</button>
             </div>
-            <b style="min-width:78px;text-align:right">${rupiah(m.price * c.qty)}</b>
+            <b>${rupiah(m.price * c.qty)}</b>
           </div>
         </div>
         <label class="note">${ICON.edit}
@@ -334,14 +336,14 @@ function pagePesanan() {
     const total = sub + tax;
     summaryEl.innerHTML = `
       <div style="display:flex;justify-content:space-between;padding-bottom:12px;border-bottom:1px solid #EEF0F3">
-        <span class="label-caps" style="color:var(--text)">RINGKASAN TAGIHAN</span><small class="muted">Kalkulasi Otomatis</small>
+        <b>Ringkasan pembayaran</b>
       </div>
       <div style="padding:10px 0;border-bottom:1px solid #EEF0F3">
         <div class="row"><span>Subtotal (${n} porsi)</span><b>${rupiah(sub)}</b></div>
         ${tax > 0 ? `<div class="row"><span>${taxLabel()}</span><b>${rupiah(tax)}</b></div>` : ''}
         <div class="row"><span>Biaya Layanan Meja</span><b style="color:var(--teal)">GRATIS (Rp 0)</b></div>
       </div>
-      <div class="total"><b>TOTAL TAGIHAN</b><b>${rupiah(total)}</b></div>
+      <div class="total"><b>Total</b><b>${rupiah(total)}</b></div>
       <small class="muted">${tax > 0 ? 'Sudah termasuk pajak restoran' : 'Harga pas tanpa biaya tambahan'}</small>`;
 
     updateControls();
@@ -350,10 +352,17 @@ function pagePesanan() {
 
   listEl.addEventListener('click', (e) => {
     if (sending || submission) return;
-    const minus = e.target.closest('[data-minus]');
-    const plus = e.target.closest('[data-plus]');
-    if (minus) { changeQty(minus.dataset.minus, -1); draw(); }
-    if (plus) { changeQty(plus.dataset.plus, +1); draw(); }
+    const button = e.target.closest('[data-minus], [data-plus]');
+    if (!button) return;
+    const { minus, plus } = button.dataset;
+    const restoreFocus = document.activeElement === button;
+    changeQty(minus ?? plus, minus ? -1 : 1);
+    draw();
+    if (restoreFocus) {
+      const replacement = [...listEl.querySelectorAll(minus ? '[data-minus]' : '[data-plus]')]
+        .find(el => (el.dataset.minus ?? el.dataset.plus) === (minus ?? plus));
+      (replacement || listEl.querySelector('[data-minus]') || document.getElementById('more-link')).focus({ preventScroll: true });
+    }
   });
   listEl.addEventListener('input', (e) => {
     if (sending || submission) return;
@@ -479,6 +488,7 @@ function pageStatus() {
 
   // Sidik jari data terakhir: cadangan polling tidak perlu menggambar ulang bila tidak ada perubahan
   let lastSignature = '';
+  let lastStage = null;
 
   const showEmpty = (text) => {
     if (timerId) { clearInterval(timerId); timerId = null; }
@@ -492,35 +502,40 @@ function pageStatus() {
   function progressView(o) {
     switch (o.status) {
       case 'MENUNGGU_KONFIRMASI':
-        return { title: 'Menunggu Konfirmasi Kasir', sub: 'Pesanan Anda sudah masuk dan menunggu dicek kasir', bars: ['now', '', ''], timer: false };
+        return { title: 'Menunggu Konfirmasi Kasir', sub: 'Pesanan kamu sudah masuk dan sedang menunggu konfirmasi kasir.', stage: 0, timer: false };
       case 'DIPROSES':
-        return { title: 'Pesanan Sedang Dimasak', sub: 'Dapur sedang menyiapkan hidangan Anda', bars: ['done', 'now', ''], timer: true };
+        return { title: 'Pesanan Sedang Dimasak', sub: 'Dapur sedang menyiapkan hidangan kamu.', stage: 1, timer: true };
       case 'DISAJIKAN':
       case 'SELESAI':
-        return { title: 'Pesanan Telah Disajikan', sub: 'Selamat menikmati hidangan Cafe 3 Rasa!', bars: ['done', 'done', 'done'], timer: false };
+        return { title: 'Pesanan Telah Disajikan', sub: 'Selamat menikmati hidangan Cafe 3 Rasa!', stage: 2, timer: false };
       case 'DIBATALKAN':
-        return { title: 'Pesanan Dibatalkan', sub: 'Silakan hubungi kasir bila ada pertanyaan', bars: ['', '', ''], timer: false };
+        return { title: 'Pesanan Dibatalkan', sub: 'Silakan hubungi kasir bila ada pertanyaan.', stage: -1, timer: false };
       default:
-        return { title: 'Pesanan Diterima', sub: '', bars: ['now', '', ''], timer: false };
+        return { title: 'Pesanan Diterima', sub: '', stage: 0, timer: false };
     }
   }
 
   function render(o) {
     lastSignature = JSON.stringify(o);
     const pv = progressView(o);
+    const advanced = lastStage?.id === o.id && lastStage.stage >= 0 && pv.stage > lastStage.stage;
+    lastStage = { id: o.id, stage: pv.stage };
     const isPaid = o.paymentBillStatus === 'LUNAS';
     const method = o.paymentMethod === 'TRANSFER' ? 'Transfer' : o.paymentMethod === 'CASH' ? 'Cash' : '';
 
     wrap.innerHTML = `
       <section class="card live">
-        <div class="live-top"><span class="tag navy">LIVE STATUS</span><small class="muted" style="font-weight:700">#${esc(o.orderNumber)} • MEJA ${MEJA}</small></div>
+        <div class="live-top"><span class="tag navy">Status pesanan</span><small class="muted">#${esc(o.orderNumber)}</small></div>
         <h3 id="live-title">${pv.title}</h3>
         <small class="muted" id="live-sub">${pv.sub}</small>
         ${pv.timer ? `<div class="eta"><span style="display:inline-flex;align-items:center;gap:8px">${ICON.pot}Estimasi Masak: ${ETA_MIN} Menit</span><span class="timer" id="timer">00:00</span></div>` : ''}
-        <div class="progress">${pv.bars.map((c) => `<span class="${c}"></span>`).join('')}</div>
-        <div style="display:flex;justify-content:space-between;margin-top:6px;font-size:11px;font-weight:700" class="muted">
-          <span>Diterima</span><span>Dimasak</span><span>Disajikan</span>
-        </div>
+        ${pv.stage < 0 ? '' : `<ol class="progress" aria-label="Tahap pesanan" role="list">
+          ${['Diterima', 'Dimasak', 'Disajikan'].map((label, i) => {
+            const current = i === pv.stage;
+            return `<li${current ? ' aria-current="step"' : ''} class="${current ? (advanced ? 'now step-arrived' : 'now') : i < pv.stage ? 'done' : ''}">
+              <span class="step-dot" aria-hidden="true">${i < pv.stage || (current && i === 2) ? ICON.check : i + 1}</span>${label}</li>`;
+          }).join('')}
+        </ol>`}
       </section>
 
       <section class="card pad">
@@ -590,6 +605,7 @@ function pageStatus() {
         save(KEY_ORDERS, []);
         if (timerId) { clearInterval(timerId); timerId = null; }
         lastSignature = '';
+        lastStage = null;
         if (!wrap.querySelector('.visit-panel')) wrap.innerHTML = visitPanel(`Belum ada pesanan di Meja ${MEJA}`, 'Pilih hidangan dari menu. Setelah pesanan dikirim, kamu bisa mengikuti statusnya di sini.', { label: 'Pilih menu' });
         return;
       }
@@ -645,6 +661,7 @@ function pageBantuan() {
   const submitBtn = document.getElementById('btn-submit-help');
   const submitIcon = document.getElementById('btn-submit-icon');
   const submitText = document.getElementById('btn-submit-text');
+  const helpNotice = document.getElementById('help-notice');
   const charCurrent = document.getElementById('char-current');
   const notepadStatus = document.getElementById('notepad-status');
   const cooldownBanner = document.getElementById('cooldown-banner');
@@ -747,7 +764,7 @@ function pageBantuan() {
 
       if (text.length > 0) {
         // Papan pesan terisi -> Tombol aktif!
-        notepadStatus.textContent = 'Pesan Siap Dikirim';
+        notepadStatus.textContent = requesting ? 'Mengirim…' : 'Siap dikirim';
         notepadStatus.style.borderColor = 'var(--teal)';
         notepadStatus.style.color = 'var(--teal)';
 
@@ -755,7 +772,7 @@ function pageBantuan() {
         submitBtn.classList.remove('in-cooldown');
         submitBtn.classList.add('active-ready');
         submitIcon.innerHTML = SVG_SEND;
-        submitText.textContent = 'Kirim permintaan';
+        submitText.textContent = requesting ? 'Mengirim permintaan…' : 'Kirim permintaan';
       } else {
         // Papan pesan kosong -> Tombol nonaktif
         notepadStatus.textContent = 'Belum ada catatan';
@@ -765,7 +782,7 @@ function pageBantuan() {
         submitBtn.disabled = true;
         submitBtn.classList.remove('active-ready', 'in-cooldown');
         submitIcon.innerHTML = SVG_NOTE;
-        submitText.textContent = 'Tuliskan Kebutuhan untuk Mengaktifkan Tombol';
+        submitText.textContent = 'Kirim permintaan';
       }
     }
   }
@@ -797,16 +814,17 @@ function pageBantuan() {
 
     // Kirim ke server lebih dulu; cooldown hanya berjalan jika permintaan benar-benar tersimpan
     if (!window.Cafe3RasaAPI || !window.Cafe3RasaAPI.apiCreateServiceRequest) {
-      toast('Gagal memuat layanan bantuan. Muat ulang halaman.');
+      helpNotice.textContent = 'Gagal memuat layanan bantuan. Muat ulang halaman.';
       return;
     }
+    helpNotice.textContent = '';
     requesting = true;
     updateState();
     const result = await window.Cafe3RasaAPI.apiCreateServiceRequest(MEJA, /minta tagihan/i.test(text) ? 'MINTA_BILL' : 'PANGGIL_PELAYAN', text);
     requesting = false;
     if (!result || !result.success) {
       submitBtn.disabled = false;
-      toast((result && result.message) || 'Permintaan gagal dikirim. Coba lagi.');
+      helpNotice.textContent = result?.message || 'Permintaan gagal dikirim. Coba lagi.';
       updateState();
       return;
     }
@@ -1024,6 +1042,27 @@ const PAGES = { menu: pageMenu, pesanan: pagePesanan, status: pageStatus, bantua
 
 let SERVER_CATEGORIES = null; // diisi saat boot dari database
 
+// Tunggu pilihan pelanggan tanpa memuat ulang halaman (termasuk saat masih offline).
+async function waitForVisitRetry() {
+  const main = document.querySelector('main');
+  const fallback = document.createElement('main');
+  fallback.className = main.className;
+  fallback.innerHTML = `<section class="visit-panel visit-receipt">
+    <h1>Meja belum bisa diperiksa</h1>
+    <p role="status">Periksa koneksi internet, lalu coba lagi untuk Meja ${esc(MEJA)}. Tidak perlu memindai ulang QR.</p>
+    <footer><button type="button" class="cta teal">Coba lagi</button> <a href="index.html">Lihat menu saja</a></footer>
+  </section>`;
+  main.replaceWith(fallback);
+  const actions = document.querySelector('.sticky-action');
+  if (actions) actions.style.display = 'none';
+  const btn = fallback.querySelector('button');
+  btn.focus();
+  await new Promise(resolve => btn.addEventListener('click', resolve, { once: true }));
+  btn.disabled = true;
+  btn.textContent = 'Memeriksa…';
+  return () => { fallback.replaceWith(main); if (actions) actions.style.removeProperty('display'); };
+}
+
 (async function boot() {
   const page = document.body.dataset.page;
   let hint = 'Pindai QR di meja untuk memesan.', visitError = false;
@@ -1031,14 +1070,33 @@ let SERVER_CATEGORIES = null; // diisi saat boot dari database
     const key = `visit:${MEJA}`;
     const token = history.state?.visit || (params.has('lanjut') && sessionStorage.getItem(key));
     try {
-      if (params.has('lanjut') && !token) throw Error(scanHint);
+      if (params.has('lanjut') && !token) throw Object.assign(Error(scanHint), {status:410});
       const sync = async () => {
-        const response = await fetch(`${API_BASE_URL}/tables/${MEJA}/visit`, { cache: 'no-store', headers: { 'X-Table-Visit': history.state?.visit || token || '' } });
+        const response = await fetch(`${API_BASE_URL}/tables/${MEJA}/visit`, { cache: 'no-store', headers: { 'X-Table-Visit': history.state?.visit || token || '' }, signal: AbortSignal.timeout(6000) });
+        if (!response.ok) throw Object.assign(Error(response.status === 410 ? 'Kunjungan ini sudah selesai. Pindai kembali QR di meja.' : 'Meja tidak ditemukan. Periksa QR di meja atau minta bantuan staf.'), {status:response.status});
         const data = await response.json();
-        if (!response.ok) throw Object.assign(Error(data.message), {status:response.status});
+        if (typeof data?.token !== 'string' || !data.token) throw Error('Respons meja tidak lengkap');
         return data;
       };
-      const visit = await sync();
+      let visit, restore;
+      let unavailableAttempts = 0;
+      try {
+        while (!visit) {
+          try { visit = await sync(); }
+          catch (err) {
+            // Beri server yang baru mulai kesempatan menyelesaikan koneksi
+            // sebelum menampilkan meja sebagai tidak ditemukan.
+            if (err.status === 404 && unavailableAttempts < 2) {
+              unavailableAttempts += 1;
+              await new Promise((resolve) => setTimeout(resolve, 500));
+              continue;
+            }
+            if (err.status === 410) throw err;
+            restore?.();
+            restore = await waitForVisitRetry();
+          }
+        }
+      } finally { restore?.(); }
       sessionStorage.setItem(key, visit.token);
       history.replaceState({visit:visit.token}, '');
       KEY_CART = `cart:${visit.token}`; KEY_ORDERS = `orders:${visit.token}`; KEY_REQ = `requests:${visit.token}`;

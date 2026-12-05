@@ -26,15 +26,14 @@
       <section class="card pad req-panel">
         <div class="req-header">
           <div>
-            <span class="label-caps">PAPAN PERMINTAAN BANTUAN</span>
-            <h4 style="margin:4px 0 0;font-size:16.5px;color:var(--text)">Kebutuhan Meja &amp; Pelayanan</h4>
+            <h4 style="margin:0;font-size:16.5px;color:var(--text)">Butuh bantuan?</h4>
           </div>
           <span class="pill-outline" id="notepad-status">Belum ada catatan</span>
         </div>
 
         <!-- Quick Template Chips (Opsi Cepat - Teks Murni Tanpa Emoji) -->
         <div class="quick-chips-section">
-          <span class="quick-label">Pilih cepat atau ketik langsung di bawah:</span>
+          <span class="quick-label">Pilih kebutuhan atau tulis pesan sendiri.</span>
           <div class="quick-chips" id="quick-chips">
             <button type="button" class="quick-chip" data-text="Panggil pelayan ke meja">Panggil pelayan</button>
             <button type="button" class="quick-chip" data-text="Minta tagihan" hidden>Minta tagihan</button>
@@ -46,7 +45,7 @@
 
         <!-- Papan Notepad (Textarea) -->
         <div class="notepad-wrapper">
-          <label for="req-note" class="notepad-label">Tuliskan Rincian Bantuan yang Diperlukan:</label>
+          <label for="req-note" class="notepad-label">Pesan untuk staf</label>
           <textarea id="req-note" class="field notepad" maxlength="150" placeholder="Contoh: Tolong bawakan dua sendok dan tisu."></textarea>
           <div class="char-count"><span id="char-current">0</span>/150 karakter</div>
         </div>
@@ -85,8 +84,9 @@
         <!-- SATU TOMBOL MULTIFUNGSI (Ikon SVG Murni) -->
         <button class="cta block submit-help-btn" id="btn-submit-help" type="button" disabled>
           <span id="btn-submit-icon" class="btn-icon"></span>
-          <span id="btn-submit-text">Tulis Pesan untuk Mengaktifkan Tombol</span>
+          <span id="btn-submit-text">Kirim permintaan</span>
         </button>
+        <p class="action-notice" id="help-notice" role="status"></p>
       </section>
 
       <!-- Section Rating & Ulasan Pelanggan untuk Cafe 3 Rasa -->
