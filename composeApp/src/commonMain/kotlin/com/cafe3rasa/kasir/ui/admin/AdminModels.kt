@@ -343,24 +343,33 @@ class AdminStore {
 
     // ═══ Kategori ════════════════════════════════════════════════════════
 
-    /** @return false bila nama kategori kosong/sudah ada (cek lokal); hasil server lewat [message]. */
-    fun addCategory(name: String): Boolean {
+    fun addCategory(name: String, onSaved: () -> Unit) {
         val clean = name.trim()
-        if (clean.isEmpty() || categories.any { it.equals(clean, ignoreCase = true) }) return false
         runAction("Kategori \"$clean\" ditambahkan") {
             ApiClient.post<CategoryDto, CategoryBody>("categories", CategoryBody(clean))
             loadCategories()
+            onSaved()
         }
-        return true
+    }
+
+    fun renameCategory(name: String, newName: String, onSaved: (String) -> Unit) {
+        val id = categoryIdByName[name] ?: return notify("Kategori tidak ditemukan")
+        runAction("Kategori diperbarui") {
+            val updated = ApiClient.patch<CategoryDto, CategoryBody>("categories/$id", CategoryBody(newName.trim()))
+            loadCategories()
+            loadProducts()
+            onSaved(updated.name)
+        }
     }
 
     /** Kategori yang masih berisi produk tidak bisa dihapus (dicek juga oleh server). */
-    fun removeCategory(name: String) {
+    fun removeCategory(name: String, onRemoved: () -> Unit) {
         if (countIn(name) > 0) return notify("Kategori \"$name\" masih berisi produk")
         val id = categoryIdByName[name] ?: return
         runAction("Kategori \"$name\" dihapus") {
             ApiClient.delete<JsonElement>("categories/$id")
             loadCategories()
+            onRemoved()
         }
     }
 

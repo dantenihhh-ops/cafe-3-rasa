@@ -15,7 +15,8 @@ data class MenuItemModel(
     val imageResName: String? = null,
     val description: String = "",
     val isAvailable: Boolean = true,
-    val filters: List<String> = emptyList()
+    val filters: List<String> = emptyList(),
+    val imagePath: String? = null
 )
 
 data class OrderItemModel(

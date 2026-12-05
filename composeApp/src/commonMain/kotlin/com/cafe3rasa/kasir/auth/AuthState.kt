@@ -97,7 +97,7 @@ fun addCashierAccount(username: String, displayName: String, password: String, o
 }
 
 /** Memperbarui nama dan/atau password akun kasir. Password kosong = tidak diubah. */
-fun updateCashierAccount(id: String, displayName: String, password: String, onResult: (String?) -> Unit) {
+fun updateCashierAccount(id: String, displayName: String, password: String, isActive: Boolean, onResult: (String?) -> Unit) {
     val cleanName = displayName.trim()
     val cleanPass = password.trim()
 
@@ -111,7 +111,7 @@ fun updateCashierAccount(id: String, displayName: String, password: String, onRe
     launchAccountAction(onResult) {
         ApiClient.patch<UserDto, UserUpdateBody>(
             "users/$id",
-            UserUpdateBody(fullName = cleanName, password = cleanPass.ifEmpty { null })
+            UserUpdateBody(fullName = cleanName, password = cleanPass.ifEmpty { null }, isActive = isActive)
         )
     }
 }

@@ -178,6 +178,7 @@ private fun EditAkunDialog(
 ) {
     var displayName by remember { mutableStateOf(account.displayName) }
     var newPassword by remember { mutableStateOf("") }
+    var isActive by remember { mutableStateOf(account.isActive) }
     var passwordVisible by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
@@ -211,6 +212,14 @@ private fun EditAkunDialog(
                             .padding(10.dp)
                     ) {
                         Text(errorMsg!!, fontSize = 12.5.sp, color = Color(0xFFB91C1C))
+                    }
+                }
+                Column {
+                    FormLabel("Status akun")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Switch(checked = isActive, onCheckedChange = { isActive = it })
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (isActive) "Aktif — boleh login" else "Nonaktif — login ditolak", color = KasirColors.TextSecondary, fontSize = 13.sp)
                     }
                 }
                 Column {
@@ -260,7 +269,7 @@ private fun EditAkunDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    updateCashierAccount(account.id, displayName, newPassword) { err ->
+                    updateCashierAccount(account.id, displayName, newPassword, isActive) { err ->
                         if (err != null) {
                             errorMsg = err
                         } else {
@@ -489,7 +498,7 @@ private fun KasirAccountCard(
 // ─── Halaman Utama: Manajemen Akun ───────────────────────────────────────────
 
 @Composable
-fun AkunScreen(compact: Boolean = false) {
+fun AkunScreen(compact: Boolean = false, onOpenHelp: () -> Unit) {
     // State untuk dialog
     var showTambah by remember { mutableStateOf(false) }
     var editTarget by remember { mutableStateOf<UserAccount?>(null) }
@@ -613,5 +622,6 @@ fun AkunScreen(compact: Boolean = false) {
                 }
             }
         }
+        OutlinedButton(onClick = onOpenHelp) { Text(AdminInfoPage.HELP.title) }
     }
 }

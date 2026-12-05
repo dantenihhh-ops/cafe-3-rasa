@@ -19,11 +19,12 @@ import com.cafe3rasa.kasir.theme.KasirTypography
 
 @Composable
 fun PaymentSummaryBar(
+    tableNumber: String,
     itemCount: Int,
     totalRupiah: Long,
-    paymentMethod: String,
+    status: String,
     enabled: Boolean,
-    onConfirm: () -> Unit,
+    onReview: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
@@ -32,43 +33,24 @@ fun PaymentSummaryBar(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (isCompact) 62.dp else 68.dp)
                 .background(KasirColors.Surface)
                 .border(1.dp, KasirColors.Border)
-                .padding(horizontal = if (isCompact) 12.dp else 16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .padding(horizontal = if (isCompact) 12.dp else 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             // Left: Item count & Total
-            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                Text("Meja $tableNumber · $itemCount porsi", style = KasirTypography.bodySmall, color = KasirColors.TextPrimary)
                 Text(
-                    text = "$itemCount item • ${formatRupiah(totalRupiah)}",
+                    text = formatRupiah(totalRupiah),
                     style = KasirTypography.headlineMedium.copy(
                         fontSize = if (isCompact) 15.sp else 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = KasirColors.TextPrimary
                     )
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Text(
-                        text = "Metode: ",
-                        style = KasirTypography.bodySmall.copy(
-                            fontSize = if (isCompact) 10.5.sp else 11.sp,
-                            color = KasirColors.TextMuted
-                        )
-                    )
-                    Text(
-                        text = paymentMethod,
-                        style = KasirTypography.bodySmall.copy(
-                            fontSize = if (isCompact) 10.5.sp else 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = KasirColors.TextPrimary
-                        )
-                    )
-                }
+                Text(status, style = KasirTypography.bodySmall, color = KasirColors.TextSecondary)
             }
 
             // Right: Konfirmasi Button
@@ -77,12 +59,12 @@ fun PaymentSummaryBar(
                     .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(if (enabled) KasirColors.AccentRust else KasirColors.Background)
-                    .clickable(enabled = enabled, onClick = onConfirm)
+                    .clickable(enabled = enabled, role = androidx.compose.ui.semantics.Role.Button, onClick = onReview)
                     .padding(horizontal = if (isCompact) 16.dp else 24.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Catat bayar",
+                    text = "Tinjau pembayaran",
                     style = KasirTypography.titleMedium.copy(
                         fontSize = if (isCompact) 13.sp else 14.5.sp,
                         fontWeight = FontWeight.Bold,

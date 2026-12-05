@@ -195,7 +195,8 @@ data class UserCreateBody(
 @Serializable
 data class UserUpdateBody(
     val fullName: String? = null,
-    val password: String? = null
+    val password: String? = null,
+    val isActive: Boolean? = null
 )
 
 @Serializable

@@ -17,6 +17,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -36,7 +37,8 @@ fun AdminScreen(
     store: AdminStore = remember { AdminStore() }
 ) {
     var tab by rememberSaveable { mutableStateOf(AdminTab.PRODUK) }
-    var showInfoScreen by rememberSaveable { mutableStateOf(false) }
+    var detail by rememberSaveable { mutableStateOf<AdminInfoPage?>(null) }
+    val tabState = rememberSaveableStateHolder()
     val snackbar = remember { SnackbarHostState() }
 
     // Muat data dari server saat Panel Admin dibuka
@@ -52,29 +54,29 @@ fun AdminScreen(
     BoxWithConstraints(modifier.fillMaxSize().background(KasirColors.Background)) {
         val compact = maxWidth < 840.dp
 
-        if (showInfoScreen) {
-            // Halaman Informasi & Bantuan Admin (Hanya diakses oleh Admin)
+        val page = detail
+        if (page != null) {
+            AdminDetailBackHandler { detail = null }
             AdminInfoScreen(
                 store = store,
-                onBack = { showInfoScreen = false },
+                page = page,
+                onBack = { detail = null },
                 compact = compact
             )
         } else {
             Column(Modifier.fillMaxSize()) {
-                // Header: nama Tiga Rasa di kiri, tombol tanda tanya & logout di kanan
                 AdminHeader(
                     adminName = currentUser?.displayName ?: "Admin Maharewa",
                     compact = compact,
-                    onLogout = onLogout,
-                    onOpenInfo = { showInfoScreen = true }
+                    onLogout = onLogout
                 )
                 Box(Modifier.weight(1f).fillMaxWidth()) {
-                    when (tab) {
+                    tabState.SaveableStateProvider(tab.name) { when (tab) {
                         AdminTab.PRODUK   -> ProdukScreen(store, compact)
-                        AdminTab.LAPORAN  -> LaporanScreen(store, compact)
+                        AdminTab.LAPORAN  -> LaporanScreen(store, compact) { detail = AdminInfoPage.REVIEWS }
                         AdminTab.MEJA     -> MejaScreen(store, compact)
-                        AdminTab.AKUN     -> AkunScreen(compact)
-                    }
+                        AdminTab.AKUN     -> AkunScreen(compact) { detail = AdminInfoPage.HELP }
+                    } }
                 }
                 // Bottom nav: 4 tab navigasi
                 AdminBottomNav(
@@ -90,6 +92,9 @@ fun AdminScreen(
         )
     }
 }
+
+@Composable
+internal expect fun AdminDetailBackHandler(onBack: () -> Unit)
 
 @org.jetbrains.compose.ui.tooling.preview.Preview
 @Composable

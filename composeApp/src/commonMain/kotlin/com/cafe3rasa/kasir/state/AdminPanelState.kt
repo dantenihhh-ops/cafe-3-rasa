@@ -9,11 +9,19 @@ import com.cafe3rasa.kasir.auth.UserRole
 import com.cafe3rasa.kasir.data.ApiClient
 import com.cafe3rasa.kasir.data.ApiException
 import com.cafe3rasa.kasir.data.MenuDto
+import com.cafe3rasa.kasir.data.RealtimeClient
 import com.cafe3rasa.kasir.model.*
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** Halaman panel admin (mockup 07-09) + login (05). */
 enum class AdminTab(val label: String) {
@@ -85,16 +93,39 @@ class AdminPanelState {
     var productsError by mutableStateOf<String?>(null)
         private set
 
-    fun loadProducts() {
-        scope.launch {
+    private val catalogLock = Mutex()
+    var availabilityPending by mutableStateOf(false)
+        private set
+    var availabilityNotice by mutableStateOf<String?>(null)
+        private set
+
+    suspend fun watchCatalog(): Unit = coroutineScope {
+        val updates = Channel<Unit>(Channel.CONFLATED)
+        val realtime = RealtimeClient()
+        try {
+            realtime.connect(ApiClient.serverUrl, ApiClient.token,
+                onEvent = { event, _ -> if (event == "menu_changed") updates.trySend(Unit) },
+                onStatus = { connected -> if (connected) updates.trySend(Unit) })
+            launch { while (isActive) { updates.trySend(Unit); delay(4_000) } }
+            for (signal in updates) loadProducts()
+        } finally {
+            realtime.disconnect()
+            updates.close()
+        }
+    }
+
+    private suspend fun loadProducts() {
+        catalogLock.withLock {
             try {
                 val list: List<MenuDto> = ApiClient.get("menu")
+                val updated = list.map { it.toModel() }
                 products.clear()
-                products.addAll(list.map { it.toModel() })
+                products.addAll(updated)
                 productsError = null
-            } catch (e: ApiException) {
-                productsError = e.message
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
+                productsError = if (products.isEmpty()) "Katalog belum bisa dimuat. Mencoba lagi…" else "Katalog belum bisa diperbarui. Menampilkan data terakhir."
             }
         }
     }
@@ -111,7 +142,8 @@ class AdminPanelState {
         imageResName = null,
         description = description,
         isAvailable = isAvailable,
-        filters = filters
+        filters = filters,
+        imagePath = image
     )
 
     val filteredProducts: List<MenuItemModel>
@@ -161,16 +193,24 @@ class AdminPanelState {
 
     /** Tandai menu Tersedia <-> Habis di server (langsung tampil di web pelanggan) */
     fun toggleProductAvailability(id: String) {
-        val i = products.indexOfFirst { it.id == id }
-        if (i != -1) products[i] = products[i].copy(isAvailable = !products[i].isAvailable) // tampil instan
+        if (availabilityPending || productsError != null) return
+        availabilityPending = true
+        availabilityNotice = null
         scope.launch {
             try {
-                ApiClient.patchEmpty<MenuDto>("menu/$id/toggle")
-            } catch (e: ApiException) {
-                productsError = e.message
+                catalogLock.withLock {
+                    val updated = ApiClient.patchEmpty<MenuDto>("menu/$id/toggle").toModel()
+                    val i = products.indexOfFirst { it.id == id }
+                    if (i != -1) products[i] = updated
+                }
+            } catch (e: CancellationException) {
+                throw e
             } catch (_: Exception) {
+                availabilityNotice = "Perubahan belum bisa dipastikan. Periksa status terbaru sebelum mencoba lagi."
+                loadProducts()
+            } finally {
+                availabilityPending = false
             }
-            loadProducts()
         }
     }
 

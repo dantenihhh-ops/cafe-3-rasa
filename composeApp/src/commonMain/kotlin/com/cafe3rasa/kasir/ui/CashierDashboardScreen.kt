@@ -92,15 +92,16 @@ fun CashierDashboardScreen(
                     }
                     state.selectedOrder?.let { order ->
                         PaymentSummaryBar(
+                            tableNumber = state.selectedTableNumber,
                             itemCount = state.totalItemCount,
                             totalRupiah = state.totalRupiah,
-                            paymentMethod = when {
+                            status = when {
                                 order.paymentBillStatus == "LUNAS" -> "Lunas · ${state.selectedPaymentMethod.label}"
-                                order.status == "MENUNGGU_KONFIRMASI" -> "Menunggu konfirmasi pesanan"
-                                else -> "Meja ${state.selectedTableNumber} · Belum bayar"
+                                order.status == "MENUNGGU_KONFIRMASI" -> "Menunggu konfirmasi dapur"
+                                else -> "Belum bayar"
                             },
                             enabled = !state.isBusy && order.paymentBillStatus != "LUNAS" && order.status in listOf("DIPROSES", "DISAJIKAN"),
-                            onConfirm = state::openPayment
+                            onReview = state::openPayment
                         )
                     }
                 }

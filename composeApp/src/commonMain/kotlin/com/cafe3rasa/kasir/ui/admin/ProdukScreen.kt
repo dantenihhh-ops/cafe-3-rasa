@@ -73,6 +73,7 @@ fun ProdukScreen(store: AdminStore, compact: Boolean = false) {
         matchCategoryOrTag && matchSearch
     }
     val chips: @Composable () -> Unit = {
+        FormLabel("Filter kategori")
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ChoiceChip("Semua", filter == "Semua", { filter = "Semua" }, count = store.products.size)
             store.categories.forEach { c -> ChoiceChip(c, filter == c, { filter = c }, count = store.countIn(c)) }
@@ -100,12 +101,12 @@ fun ProdukScreen(store: AdminStore, compact: Boolean = false) {
                     Text("Belum ada produk di kategori ini.", color = KasirColors.TextMuted, fontSize = 13.5.sp, modifier = Modifier.padding(24.dp))
                 }
                 visible.forEach { p ->
-                    ProductRowCompact(p, onToggle = { store.toggleAvailability(p.id) }, onDelete = { store.removeProduct(p.id) }, onPickPhoto = { onPickPhoto(p.id) }, onEdit = { editingId = p.id })
+                    ProductRowCompact(p, onToggle = { store.toggleAvailability(p.id) }, onPickPhoto = { onPickPhoto(p.id) }, onEdit = { editingId = p.id })
                     HorizontalDivider(color = KasirColors.BorderLight)
                 }
             }
             AddProductCard(store)
-            CategoryCard(store, onRemoved = { if (filter == it) filter = "Semua" })
+            CategoryCard(store) { old, new -> if (filter == old) filter = new ?: "Semua" }
         }
         return
     }
@@ -142,7 +143,7 @@ fun ProdukScreen(store: AdminStore, compact: Boolean = false) {
                     HeaderCell("KATEGORI", Modifier.width(100.dp))
                     HeaderCell("HARGA", Modifier.width(92.dp))
                     HeaderCell("STATUS", Modifier.width(120.dp))
-                    HeaderCell("AKSI", Modifier.width(72.dp))
+                    HeaderCell("AKSI", Modifier.width(92.dp))
                 }
                 HorizontalDivider(color = KasirColors.BorderLight)
                 if (visible.isEmpty()) {
@@ -150,7 +151,7 @@ fun ProdukScreen(store: AdminStore, compact: Boolean = false) {
                 }
                 Column {
                     visible.forEach { p ->
-                        ProductRow(p, onToggle = { store.toggleAvailability(p.id) }, onDelete = { store.removeProduct(p.id) }, onPickPhoto = { onPickPhoto(p.id) }, onEdit = { editingId = p.id })
+                        ProductRow(p, onToggle = { store.toggleAvailability(p.id) }, onPickPhoto = { onPickPhoto(p.id) }, onEdit = { editingId = p.id })
                         HorizontalDivider(color = KasirColors.BorderLight)
                     }
                 }
@@ -160,14 +161,14 @@ fun ProdukScreen(store: AdminStore, compact: Boolean = false) {
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 AddProductCard(store)
-                CategoryCard(store, onRemoved = { if (filter == it) filter = "Semua" })
+                CategoryCard(store) { old, new -> if (filter == old) filter = new ?: "Semua" }
             }
         }
     }
 }
 
 @Composable
-private fun ProductRowCompact(p: AdminProduct, onToggle: () -> Unit, onDelete: () -> Unit, onPickPhoto: () -> Unit, onEdit: () -> Unit) {
+private fun ProductRowCompact(p: AdminProduct, onToggle: () -> Unit, onPickPhoto: () -> Unit, onEdit: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (p.image != null) {
@@ -211,9 +212,7 @@ private fun ProductRowCompact(p: AdminProduct, onToggle: () -> Unit, onDelete: (
                 color = if (p.available) KasirColors.PrimaryTeal else KasirColors.AccentRust,
                 modifier = Modifier.width(56.dp)
             )
-            SmallIconButton(Icons.Default.Edit, "Edit ${p.name}", KasirColors.TextSecondary, KasirColors.Surface, KasirColors.BorderLight, onEdit)
-            Spacer(Modifier.width(6.dp))
-            SmallIconButton(Icons.Default.Delete, "Hapus ${p.name}", KasirColors.AccentRust, KasirColors.Background, KasirColors.BorderLight, onDelete)
+            EditProductButton(onEdit)
         }
     }
 }
@@ -224,7 +223,7 @@ private fun HeaderCell(text: String, modifier: Modifier) {
 }
 
 @Composable
-private fun ProductRow(p: AdminProduct, onToggle: () -> Unit, onDelete: () -> Unit, onPickPhoto: () -> Unit, onEdit: () -> Unit) {
+private fun ProductRow(p: AdminProduct, onToggle: () -> Unit, onPickPhoto: () -> Unit, onEdit: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -267,10 +266,14 @@ private fun ProductRow(p: AdminProduct, onToggle: () -> Unit, onDelete: () -> Un
             Spacer(Modifier.width(8.dp))
             Text(if (p.available) "Tersedia" else "Habis", fontSize = 12.sp, fontWeight = FontWeight.Medium, color = if (p.available) KasirColors.PrimaryTeal else KasirColors.AccentRust)
         }
-        Row(Modifier.width(72.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            SmallIconButton(Icons.Default.Edit, "Edit ${p.name}", KasirColors.TextSecondary, KasirColors.Surface, KasirColors.BorderLight, onEdit)
-            SmallIconButton(Icons.Default.Delete, "Hapus ${p.name}", KasirColors.AccentRust, KasirColors.Background, KasirColors.BorderLight, onDelete)
-        }
+        EditProductButton(onEdit)
+    }
+}
+
+@Composable
+private fun EditProductButton(onEdit: () -> Unit) {
+    TextButton(onClick = onEdit, modifier = Modifier.width(92.dp)) {
+        Text("Edit produk", fontSize = 13.sp, color = KasirColors.PrimaryTeal)
     }
 }
 
@@ -404,15 +407,42 @@ private fun AddProductCard(store: AdminStore) {
 }
 
 @Composable
-private fun CategoryCard(store: AdminStore, onRemoved: (String) -> Unit) {
+private fun CategoryCard(store: AdminStore, onChanged: (String, String?) -> Unit) {
     var newCat by rememberSaveable { mutableStateOf("") }
+    var editing by rememberSaveable { mutableStateOf<String?>(null) }
+    var rename by rememberSaveable { mutableStateOf("") }
+    var deleting by rememberSaveable { mutableStateOf<String?>(null) }
+    editing?.let { name ->
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text("Ubah nama kategori") },
+            text = { FormField(rename, { rename = it }, "Nama kategori") },
+            confirmButton = {
+                Button(
+                    onClick = { store.renameCategory(name, rename) { updated -> editing = null; onChanged(name, updated) } },
+                    enabled = rename.trim().length in 2..40 && rename.trim() != name
+                ) { Text("Simpan") }
+            },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("Batal") } }
+        )
+    }
+    deleting?.let { name ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Hapus kategori?") },
+            text = { Text("Kategori \"$name\" akan dihapus jika masih kosong.") },
+            confirmButton = { TextButton(onClick = { store.removeCategory(name) { deleting = null; onChanged(name, null) } }) { Text("Hapus") } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Batal") } }
+        )
+    }
     AdminCard {
-        CardTitle("Kategori", Icons.Default.BarChart, trailing = "${store.categories.size} kategori")
+        CardTitle("Kelola kategori", Icons.Default.BarChart, trailing = "${store.categories.size} kategori")
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FormField(newCat, { newCat = it }, "Nama kategori baru", Modifier.weight(1f))
             Button(
-                onClick = { if (store.addCategory(newCat)) newCat = "" else newCat = "" },
+                onClick = { store.addCategory(newCat) { newCat = "" } },
+                enabled = newCat.trim().length in 2..40,
                 shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = KasirColors.PrimaryDarkNavy),
                 modifier = Modifier.height(48.dp)
@@ -422,17 +452,16 @@ private fun CategoryCard(store: AdminStore, onRemoved: (String) -> Unit) {
         store.categories.toList().forEach { name ->
             val n = store.countIn(name)
             HorizontalDivider(color = KasirColors.BorderLight)
-            Row(Modifier.fillMaxWidth().height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(10.dp).background(categoryColor(name), RoundedCornerShape(3.dp)))
                 Spacer(Modifier.width(10.dp))
                 Text(name, fontWeight = FontWeight.Medium, fontSize = 13.5.sp, color = KasirColors.TextPrimary, modifier = Modifier.weight(1f))
                 Text("$n produk", fontSize = 12.sp, color = KasirColors.TextMuted)
                 Spacer(Modifier.width(8.dp))
-                IconButton(
-                    onClick = { store.removeCategory(name); if (n == 0) onRemoved(name) },
-                    enabled = n == 0,
-                    modifier = Modifier.size(32.dp)
-                ) {
+                IconButton(onClick = { rename = name; editing = name }) {
+                    Icon(Icons.Default.Edit, "Ubah nama kategori $name", tint = KasirColors.PrimaryTeal)
+                }
+                IconButton(onClick = { deleting = name }, enabled = n == 0) {
                     Icon(
                         Icons.Default.Delete,
                         "Hapus kategori $name",
@@ -493,6 +522,20 @@ private fun EditProductDialog(store: AdminStore, product: AdminProduct, onPickPh
     var desc by remember(product.id) { mutableStateOf(product.description) }
     val filters = remember(product.id) { mutableStateListOf<String>().apply { addAll(product.filters) } }
     var error by remember(product.id) { mutableStateOf<String?>(null) }
+    var confirmDelete by remember(product.id) { mutableStateOf(false) }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Hapus produk?") },
+            text = { Text("Hapus “${product.name}” dari katalog?") },
+            confirmButton = { TextButton(onClick = {
+                store.removeProduct(product.id)
+                onDismiss()
+            }) { Text("Hapus produk", color = KasirColors.AccentRust) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Batal") } }
+        )
+        return
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -539,6 +582,8 @@ private fun EditProductDialog(store: AdminStore, product: AdminProduct, onPickPh
                     }
                 }
                 error?.let { Text(it, fontSize = 12.sp, color = KasirColors.AccentRust) }
+                HorizontalDivider(color = KasirColors.BorderLight)
+                TextButton(onClick = { confirmDelete = true }) { Text("Hapus produk…", color = KasirColors.AccentRust) }
             }
         },
         confirmButton = {
