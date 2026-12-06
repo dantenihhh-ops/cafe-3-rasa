@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import {
   createRequest,
+  getRequestStatus,
   getActiveRequests,
   respondRequest,
   completeRequest,
@@ -12,6 +13,7 @@ const router = Router();
 
 // Publik (web pelanggan)
 router.post('/', h(createRequest));
+router.get('/:id/status', h(getRequestStatus));
 
 // Kasir
 router.get('/', ...kasirOnly, h(getActiveRequests));

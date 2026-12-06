@@ -18,7 +18,7 @@
       <section class="card status-card">
         <div class="logo-wrap"><img src="img/logo.png" alt="Logo Tiga Rasa"></div>
         <span class="tag navy" style="margin-top:10px;border-radius:999px;padding:4px 10px;font-size:11px">STATUS KASIR: AKTIF</span>
-        <h3 id="meja-title">Meja 04 Terhubung</h3>
+        <h3 id="meja-title">Memeriksa meja…</h3>
         <p>Butuh sesuatu? Tuliskan permintaan Anda di papan pesan dan staf kami akan langsung datang ke meja Anda.</p>
       </section>
 
@@ -26,18 +26,17 @@
       <section class="card pad req-panel">
         <div class="req-header">
           <div>
-            <span class="label-caps">PAPAN PERMINTAAN BANTUAN</span>
-            <h4 style="margin:4px 0 0;font-size:16.5px;color:var(--text)">Kebutuhan Meja &amp; Pelayanan</h4>
+            <h4 style="margin:0;font-size:16.5px;color:var(--text)">Butuh bantuan?</h4>
           </div>
-          <span class="pill-outline" id="notepad-status">Notepad Kosong</span>
+          <span class="pill-outline" id="notepad-status">Belum ada catatan</span>
         </div>
 
         <!-- Quick Template Chips (Opsi Cepat - Teks Murni Tanpa Emoji) -->
         <div class="quick-chips-section">
-          <span class="quick-label">Pilih cepat atau ketik langsung di bawah:</span>
+          <span class="quick-label">Pilih kebutuhan atau tulis pesan sendiri.</span>
           <div class="quick-chips" id="quick-chips">
-            <button type="button" class="quick-chip" data-text="Panggil Waiter ke Meja">Panggil Waiter</button>
-            <button type="button" class="quick-chip" data-text="Minta Bill Pembayaran (Cash / Transfer)">Minta Bill</button>
+            <button type="button" class="quick-chip" data-text="Panggil pelayan ke meja">Panggil pelayan</button>
+            <button type="button" class="quick-chip" data-text="Minta tagihan" hidden>Minta tagihan</button>
             <button type="button" class="quick-chip" data-text="Minta Alat Makan (Sendok & Garpu)">Alat Makan</button>
             <button type="button" class="quick-chip" data-text="Minta Tisu & Sambal Tambahan">Tisu & Sambal</button>
             <button type="button" class="quick-chip" data-text="Minta Tambah Air Putih">Air Putih</button>
@@ -46,8 +45,8 @@
 
         <!-- Papan Notepad (Textarea) -->
         <div class="notepad-wrapper">
-          <label for="req-note" class="notepad-label">Tuliskan Rincian Bantuan yang Diperlukan:</label>
-          <textarea id="req-note" class="field notepad" maxlength="150" placeholder="Ketik bantuan di sini, misal: 'Tolong sendok 2 pasang dan tisu', 'Minta bill pembayaran cash', 'Tolong panggil waiter ke meja'"></textarea>
+          <label for="req-note" class="notepad-label">Pesan untuk staf</label>
+          <textarea id="req-note" class="field notepad" maxlength="150" placeholder="Contoh: Tolong bawakan dua sendok dan tisu."></textarea>
           <div class="char-count"><span id="char-current">0</span>/150 karakter</div>
         </div>
 
@@ -67,7 +66,7 @@
             <!-- Kotak Respon / Timbal Balik Langsung dari Kasir -->
             <div class="cashier-reply-box" id="cashier-reply-box">
               <div class="cashier-reply-header">
-                <span class="cashier-reply-label">TIMBAL BALIK KASIR</span>
+                <span class="cashier-reply-label">Status permintaan</span>
                 <span class="cashier-reply-status" id="cashier-reply-status">Menunggu Respon</span>
               </div>
               <div class="cashier-reply-text" id="cashier-reply-text">
@@ -85,8 +84,9 @@
         <!-- SATU TOMBOL MULTIFUNGSI (Ikon SVG Murni) -->
         <button class="cta block submit-help-btn" id="btn-submit-help" type="button" disabled>
           <span id="btn-submit-icon" class="btn-icon"></span>
-          <span id="btn-submit-text">Tulis Pesan untuk Mengaktifkan Tombol</span>
+          <span id="btn-submit-text">Kirim permintaan</span>
         </button>
+        <p class="action-notice" id="help-notice" role="status"></p>
       </section>
 
       <!-- Section Rating & Ulasan Pelanggan untuk Cafe 3 Rasa -->
@@ -157,7 +157,7 @@
     </main>
     <nav class="bottom-nav" id="bottom-nav" aria-label="Navigasi utama"></nav>
   </div>
-  <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
   <script src="js/data.js"></script>
   <script src="js/api.js"></script>
   <script src="js/app.js"></script>

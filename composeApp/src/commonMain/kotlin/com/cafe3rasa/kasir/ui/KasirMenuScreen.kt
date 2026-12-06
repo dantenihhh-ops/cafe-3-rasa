@@ -36,6 +36,7 @@ import com.cafe3rasa.kasir.theme.KasirColors
 import com.cafe3rasa.kasir.theme.KasirTypography
 import com.cafe3rasa.kasir.ui.admin.categoryColor
 import com.cafe3rasa.kasir.ui.components.CashierHeader
+import com.cafe3rasa.kasir.ui.components.RemoteImage
 
 /**
  * Halaman Menu untuk Kasir.
@@ -51,8 +52,7 @@ fun KasirMenuScreen(
     var search by remember { mutableStateOf("") }
     var categoryFilter by remember { mutableStateOf(MenuCategory.SEMUA) }
 
-    // Ambil daftar menu terbaru dari server setiap layar ini dibuka
-    LaunchedEffect(Unit) { state.loadProducts() }
+    LaunchedEffect(state) { state.watchCatalog() }
 
     val filtered = state.products.filter { product ->
         val matchCategory = categoryFilter == MenuCategory.SEMUA || product.category == categoryFilter
@@ -79,6 +79,9 @@ fun KasirMenuScreen(
             )
 
             // ── Konten ──────────────────────────────────────────────────────────────
+            (state.productsError ?: state.availabilityNotice)?.let { notice ->
+                Text(notice, modifier = Modifier.fillMaxWidth().padding(12.dp), color = KasirColors.AccentRust)
+            }
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -175,6 +178,7 @@ fun KasirMenuScreen(
                             }
                             KasirMenuRow(
                                 product = product,
+                                canToggle = state.productsError == null && !state.availabilityPending,
                                 isCompact = isCompact,
                                 onToggle = { state.toggleProductAvailability(product.id) }
                             )
@@ -272,8 +276,22 @@ private fun CategoryFilterChips(
 }
 
 @Composable
+private fun CatalogPhoto(product: MenuItemModel, modifier: Modifier) {
+    val frame = modifier.clip(RoundedCornerShape(8.dp))
+    val path = product.imagePath?.takeIf { it.isNotBlank() }
+    if (path != null) {
+        RemoteImage(path, "Foto ${product.name}", modifier = frame)
+    } else {
+        Box(frame.background(KasirColors.NeutralEmptyBg), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.Image, null, tint = KasirColors.TextSubtle, modifier = Modifier.size(18.dp))
+        }
+    }
+}
+
+@Composable
 private fun KasirMenuRow(
     product: MenuItemModel,
+    canToggle: Boolean,
     isCompact: Boolean = false,
     onToggle: () -> Unit
 ) {
@@ -286,20 +304,7 @@ private fun KasirMenuRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(KasirColors.NeutralEmptyBg),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Image,
-                    contentDescription = null,
-                    tint = KasirColors.TextSubtle,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
+            CatalogPhoto(product, Modifier.size(40.dp))
 
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
@@ -338,6 +343,7 @@ private fun KasirMenuRow(
 
             Switch(
                 checked = product.isAvailable,
+                enabled = canToggle,
                 onCheckedChange = { onToggle() },
                 modifier = Modifier.width(36.dp).height(20.dp),
                 colors = SwitchDefaults.colors(
@@ -358,20 +364,7 @@ private fun KasirMenuRow(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(Modifier.weight(1.6f), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    modifier = Modifier
-                        .size(43.dp, 44.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(KasirColors.NeutralEmptyBg),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Image,
-                        contentDescription = null,
-                        tint = KasirColors.TextSubtle,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
+                CatalogPhoto(product, Modifier.size(43.dp, 44.dp))
                 Spacer(Modifier.width(12.dp))
                 Column {
                     Text(
@@ -419,6 +412,7 @@ private fun KasirMenuRow(
             ) {
                 Switch(
                     checked = product.isAvailable,
+                    enabled = canToggle,
                     onCheckedChange = { onToggle() },
                     modifier = Modifier
                         .width(36.dp)

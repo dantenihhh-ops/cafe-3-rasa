@@ -13,6 +13,7 @@ import com.cafe3rasa.kasir.data.MoveTableBody
 import com.cafe3rasa.kasir.data.NewItemBody
 import com.cafe3rasa.kasir.data.OrderDto
 import com.cafe3rasa.kasir.data.PaymentBody
+import com.cafe3rasa.kasir.data.ConfirmSubmissionsBody
 import com.cafe3rasa.kasir.data.RealtimeClient
 import com.cafe3rasa.kasir.data.RespondBody
 import com.cafe3rasa.kasir.data.ServiceRequestDto
@@ -89,7 +90,14 @@ class CashierDashboardState {
     val availableTags = listOf("Semua", "Best Seller", "Terlaris", "Rekomendasi")
     var paymentStatus by mutableStateOf(PaymentBillStatus.BELUM_BAYAR)
     var selectedPaymentMethod by mutableStateOf(PaymentMethod.BELUM_DIPILIH)
-    var showPaymentMethodDialog by mutableStateOf(false)
+    var paymentDraft by mutableStateOf<OrderDto?>(null)
+        private set
+    var paymentChoice by mutableStateOf<PaymentMethod?>(null)
+        private set
+    var paymentNeedsCheck by mutableStateOf(false)
+        private set
+    var paymentNotice by mutableStateOf<String?>(null)
+        private set
     var mobileTab by mutableStateOf(MobileNavigationTab.TABLE_MAP)
     var showChangeTableDialog by mutableStateOf(false)
 
@@ -99,7 +107,13 @@ class CashierDashboardState {
     val orderItems = mutableStateListOf<OrderItemModel>()
     val menuCatalog = mutableStateListOf<MenuItemModel>()
 
-    private var tableDtos: List<TableDto> = emptyList()
+    private var tableDtos by mutableStateOf<List<TableDto>>(emptyList())
+    private var requestDtos by mutableStateOf<List<ServiceRequestDto>>(emptyList())
+    val cashierActions: List<CashierAction> get() = buildCashierActions(tableDtos, requestDtos)
+    var reviewingSubmission by mutableStateOf<Pair<OrderDto, String>?>(null)
+        private set
+    var openedRequestId by mutableStateOf<String?>(null)
+        private set
 
     /** Pesanan aktif meja yang sedang dipilih (null jika meja kosong) */
     val selectedOrder: OrderDto?
@@ -168,7 +182,7 @@ class CashierDashboardState {
         // Cadangan: muat ulang berkala saat koneksi real-time terputus
         pollingJob = scope.launch {
             while (isActive) {
-                delay(15_000)
+                delay(5_000)
                 if (!isRealtimeConnected) refresh(showIndicator = false)
             }
         }
@@ -186,7 +200,7 @@ class CashierDashboardState {
 
     /** Tarik-untuk-refresh & muat ulang manual */
     fun refresh(showIndicator: Boolean = true) {
-        if (refreshJob?.isActive == true) return
+        if (isBusy || refreshJob?.isActive == true) return
         refreshJob = scope.launch {
             if (showIndicator) isRefreshing = true
             try {
@@ -217,6 +231,7 @@ class CashierDashboardState {
         if (menuCatalog.isEmpty() || !isLoadedOnce) loadMenu()
 
         tableDtos = tableList
+        requestDtos = requestList
         tables.setAll(tableList.map { it.toModel() })
         requests.setAll(requestList.map { it.toModel() })
 
@@ -256,11 +271,36 @@ class CashierDashboardState {
     }
 
     /** Konfirmasi pesanan baru → dikirim ke dapur, meja jadi "Belum Bayar" */
-    fun confirmNewOrder(tableNumber: String) {
-        val order = tableDtos.firstOrNull { it.number == tableNumber }?.currentOrder
-            ?: return notify("Meja $tableNumber tidak punya pesanan untuk dikonfirmasi")
-        runAction("Pesanan Meja $tableNumber dikonfirmasi & dikirim ke dapur") {
-            ApiClient.patchEmpty<OrderDto>("orders/${order.id}/confirm")
+    fun openCashierAction(action: CashierAction) {
+        val current = cashierActions.firstOrNull { it.id == action.id && it.tableNumber == action.tableNumber && it.kind == action.kind }
+            ?: return notify("Tindakan ini sudah berubah. Periksa antrean terbaru.")
+        selectTable(current.tableNumber)
+        mobileTab = MobileNavigationTab.ORDER_DETAIL
+        if (current.orderId == null) openedRequestId = current.id
+        else if (current.submissionId != null) openSubmission(current.orderId, current.submissionId)
+    }
+
+    fun closeRequestDetail() { openedRequestId = null }
+
+    fun openSubmission(orderId: String, submissionId: String) {
+        val order = selectedOrder?.takeIf { it.id == orderId } ?: return
+        if (order.submissions.none { it.id == submissionId && it.confirmedAt == null }) return
+        reviewingSubmission = order to submissionId
+    }
+
+    fun closeSubmission() { reviewingSubmission = null }
+
+    fun confirmReviewedSubmission() {
+        if (isBusy) return
+        val (order, id) = reviewingSubmission ?: return
+        reviewingSubmission = null
+        confirmNewOrder(order, listOf(id))
+    }
+
+    fun confirmNewOrder(order: OrderDto, submissionIds: List<String> = emptyList()) {
+        runAction("Kiriman Meja ${order.tableNumber} dikonfirmasi") {
+            if (submissionIds.isEmpty()) ApiClient.patchEmpty<OrderDto>("orders/${order.id}/confirm")
+            else ApiClient.patch<OrderDto, ConfirmSubmissionsBody>("orders/${order.id}/confirm", ConfirmSubmissionsBody(submissionIds))
         }
     }
 
@@ -272,19 +312,61 @@ class CashierDashboardState {
         }
     }
 
-    /** Ubah status bayar (Lunas / Belum Bayar) dengan metode Cash / Transfer */
-    fun updatePaymentStatus(newStatus: PaymentBillStatus, method: PaymentMethod = PaymentMethod.BELUM_DIPILIH) {
-        val order = selectedOrder ?: return notify("Meja $selectedTableNumber belum punya pesanan")
-        val finalMethod = if (method == PaymentMethod.BELUM_DIPILIH) PaymentMethod.CASH else method
-        if (newStatus == PaymentBillStatus.LUNAS && order.status == "MENUNGGU_KONFIRMASI") {
-            return notify("Konfirmasi pesanan terlebih dahulu sebelum menandai lunas")
-        }
-        val label = if (newStatus == PaymentBillStatus.LUNAS) "Lunas (${finalMethod.label})" else "Belum Bayar"
-        runAction("Meja $selectedTableNumber: $label") {
-            ApiClient.patch<OrderDto, PaymentBody>(
-                "orders/${order.id}/payment",
-                PaymentBody(paymentMethod = finalMethod.name, paymentBillStatus = newStatus.name)
-            )
+    fun openPayment() {
+        if (isBusy || paymentDraft != null) return
+        val order = selectedOrder ?: return
+        if (order.paymentBillStatus == "LUNAS" || order.status !in listOf("DIPROSES", "DISAJIKAN")) return
+        paymentChoice = null
+        paymentNotice = null
+        paymentDraft = order
+    }
+
+    fun choosePayment(method: PaymentMethod) {
+        if (!isBusy && !paymentNeedsCheck && paymentDraft != null) paymentChoice = method
+    }
+
+    fun closePayment() {
+        if (isBusy || paymentNeedsCheck) return
+        paymentDraft = null
+        paymentChoice = null
+    }
+
+    fun resolvePayment(checkOnly: Boolean) {
+        if (isBusy || paymentNeedsCheck != checkOnly) return
+        val draft = paymentDraft ?: return
+        val method = paymentChoice ?: return
+        isBusy = true
+        scope.launch {
+            try {
+                refreshJob?.join()
+                val order = if (checkOnly) ApiClient.get<OrderDto>("orders/${draft.id}") else
+                    ApiClient.patch<OrderDto, PaymentBody>("orders/${draft.id}/payment", PaymentBody(method.name, "LUNAS", draft.total))
+                paymentNeedsCheck = false
+                if (order.paymentBillStatus == "LUNAS") {
+                    paymentDraft = null
+                    paymentChoice = null
+                    paymentNotice = "Pembayaran tercatat (${order.paymentMethod.toPaymentMethod().label})."
+                    if (selectedOrder?.id == order.id) {
+                        tableDtos = tableDtos.map { if (it.currentOrder?.id == order.id) it.copy(currentOrder = order, status = "TERISI_LUNAS") else it }
+                        tables.setAll(tableDtos.map { it.toModel() })
+                        syncSelectedTable()
+                    }
+                    try { loadAll(); loadError = null } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (_: Exception) { paymentNotice = "Pembayaran tercatat. Dashboard belum diperbarui." }
+                } else {
+                    paymentDraft = order.takeIf { it.status in listOf("DIPROSES", "DISAJIKAN") }
+                    paymentChoice = null
+                    paymentNotice = "Pembayaran belum tercatat. Tinjau kembali tagihan sebelum mencoba lagi."
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Bahkan penolakan konflik bisa berarti kasir lain sudah mencatat pembayaran.
+                paymentNeedsCheck = true
+                paymentNotice = "Pembayaran belum bisa dipastikan. Periksa pembayaran sebelum mencoba lagi."
+            } finally {
+                isBusy = false
+            }
         }
     }
 
@@ -387,7 +469,9 @@ class CashierDashboardState {
             try {
                 block()
                 successMessage?.let { notify(it) }
-                loadAll()
+                try { loadAll(); loadError = null }
+                catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) { loadError = e.message ?: "Data belum diperbarui" }
             } catch (e: ApiException) {
                 notify(e.message)
                 runCatching { loadAll() }

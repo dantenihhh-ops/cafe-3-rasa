@@ -6,7 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -51,8 +50,7 @@ const val COMPACT_MAX_WIDTH_DP = 840
 fun AdminHeader(
     adminName: String = "Admin Maharewa",
     compact: Boolean = false,
-    onLogout: () -> Unit = {},
-    onOpenInfo: () -> Unit = {}
+    onLogout: () -> Unit = {}
 ) {
     var showLogoutDialog by remember { mutableStateOf(false) }
 
@@ -150,26 +148,6 @@ fun AdminHeader(
                 Box(Modifier.width(1.dp).height(24.dp).background(KasirColors.Border))
                 Spacer(Modifier.width(14.dp))
             }
-
-            // ── Tombol Bundar Tanda Tanya (Hanya Muncul Pada Akun Admin) ──
-            Surface(
-                onClick = onOpenInfo,
-                shape = CircleShape,
-                color = KasirColors.MintSoft,
-                border = BorderStroke(1.dp, KasirColors.PrimaryTeal),
-                modifier = Modifier.size(36.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "?",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 18.sp,
-                        color = KasirColors.PrimaryTeal
-                    )
-                }
-            }
-
-            Spacer(Modifier.width(10.dp))
 
             // ── Tombol Keluar (Cukup Tombol Keluar Saja Tanpa Avatar Bundar) ──
             Surface(

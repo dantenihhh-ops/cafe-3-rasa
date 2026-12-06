@@ -8,6 +8,11 @@ type Db = Tx | PrismaClient;
 /** Pesanan lengkap beserta item & meja, dipakai di semua response pesanan */
 export const orderInclude = {
   items: { orderBy: { createdAt: 'asc' } },
+  submissions: {
+    where: { isAddOn: { not: null } },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: { id: true, isAddOn: true, createdAt: true, confirmedAt: true, customerNotes: true },
+  },
   table: true,
 } satisfies Prisma.OrderInclude;
 
@@ -45,6 +50,18 @@ export function serializeOrder(o: FullOrder) {
   };
 }
 
+export function serializeStaffOrder(o: FullOrder) {
+  const order = serializeOrder(o);
+  const grouped = new Map<string, typeof order.items>();
+  o.items.forEach((item, index) => {
+    if (!item.submissionId) return;
+    const group = grouped.get(item.submissionId) ?? [];
+    group.push(order.items[index]);
+    grouped.set(item.submissionId, group);
+  });
+  return { ...order, submissions: o.submissions.map(s => ({ ...s, items: grouped.get(s.id) ?? [] })) };
+}
+
 /** Pajak PB1 dibulatkan ke rupiah terdekat */
 export function calcTax(subtotal: number): number {
   return Math.round((subtotal * env.taxRatePercent) / 100);
@@ -63,6 +80,7 @@ export async function recalcOrderTotals(tx: Tx, orderId: string) {
 }
 
 export interface ItemInput {
+  expectedPrice?: number;
   menuItemId: string;
   quantity: number;
   note?: string;
@@ -85,7 +103,8 @@ export async function buildOrderItems(db: Db, items: ItemInput[]) {
     const menu = byId.get(input.menuItemId);
     if (!menu) throw new AppError(400, `Menu dengan ID "${input.menuItemId}" tidak ditemukan`);
     if (!menu.isAvailable) throw new AppError(409, `Maaf, "${menu.name}" sedang habis`);
-    const unitPrice = Number(menu.price);
+      const unitPrice = Number(menu.price);
+      if (input.expectedPrice !== undefined && input.expectedPrice !== unitPrice) throw new AppError(409, `Harga ${menu.name} berubah. Periksa kembali keranjang.`);
     return {
       menuItemId: menu.id,
       name: menu.name,

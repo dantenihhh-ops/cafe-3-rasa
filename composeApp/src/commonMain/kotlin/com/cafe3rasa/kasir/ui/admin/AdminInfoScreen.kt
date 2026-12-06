@@ -30,19 +30,19 @@ import kotlinx.datetime.Instant
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
 
-/**
- * Halaman Informasi & Bantuan Admin:
- * Layout responsif menyesuaikan ukuran layar HP & Tablet tanpa whitespace berlebih.
- */
+internal enum class AdminInfoPage(val title: String, val subtitle: String, val parent: String) {
+    REVIEWS("Ulasan pelanggan", "Rating, komentar, dan saran pelanggan", "Laporan"),
+    HELP("Bantuan & tentang aplikasi", "Kontak CS, versi, dan pengembang", "Akun")
+}
+
 @Composable
-fun AdminInfoScreen(
+internal fun AdminInfoScreen(
     store: AdminStore,
+    page: AdminInfoPage,
     onBack: () -> Unit,
     compact: Boolean = false
 ) {
     // Ambil rating & ulasan terbaru setiap halaman dibuka
-    LaunchedEffect(Unit) { store.loadReviews() }
-    val data = store.reviews
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -70,7 +70,7 @@ fun AdminInfoScreen(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Kembali ke Dashboard",
+                            contentDescription = "Kembali ke ${page.parent}",
                             tint = KasirColors.TextPrimary,
                             modifier = Modifier.size(18.dp)
                         )
@@ -79,7 +79,7 @@ fun AdminInfoScreen(
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        text = "Pusat Informasi & Ulasan",
+                        text = page.title,
                         fontWeight = FontWeight.Bold,
                         fontSize = if (compact) 15.sp else 17.sp,
                         fontFamily = FontFamily.SansSerif,
@@ -88,7 +88,7 @@ fun AdminInfoScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "Rating, komentar, CS, dan info pengembang",
+                        text = page.subtitle,
                         fontSize = 11.sp,
                         fontFamily = FontFamily.SansSerif,
                         color = KasirColors.TextMuted,
@@ -112,7 +112,21 @@ fun AdminInfoScreen(
                     .padding(if (compact) 12.dp else 24.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-            // ── 1. Rating & Kepuasan Pelanggan (dari database) ──
+                when (page) {
+                    AdminInfoPage.REVIEWS -> {
+                        LaunchedEffect(store) { store.loadReviews() }
+                        ReviewCards(store, compact)
+                    }
+                    AdminInfoPage.HELP -> HelpCards(compact)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReviewCards(store: AdminStore, compact: Boolean) {
+    val data = store.reviews
             AdminCard(padding = if (compact) 14.dp else 18.dp) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -232,7 +246,10 @@ fun AdminInfoScreen(
                 }
             }
 
-            // ── 3. Customer Service (CS) & Bantuan Operasional ──
+}
+
+@Composable
+private fun HelpCards(compact: Boolean) {
             AdminCard(padding = if (compact) 14.dp else 18.dp) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -460,9 +477,6 @@ fun AdminInfoScreen(
                     )
                 }
             }
-        }
-    }
-}
 }
 
 @Composable

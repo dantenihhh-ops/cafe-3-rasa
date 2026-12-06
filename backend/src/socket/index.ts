@@ -1,6 +1,8 @@
 import { Server as HttpServer } from 'http';
 import { Server as SocketIOServer, Socket } from 'socket.io';
 import jwt from 'jsonwebtoken';
+import prisma from '../config/prisma.js';
+import { visitKey } from '../utils/visit.js';
 import { env } from '../config/env.js';
 
 let io: SocketIOServer | null = null;
@@ -18,12 +20,10 @@ export const initSocket = (server: HttpServer, corsOrigin: string = '*'): Socket
     console.log(`[Socket.io] Client connected: ${socket.id}`);
 
     // Meja pelanggan join ke room khusus meja tersebut
-    socket.on('join_table', (tableNumber: string) => {
-      const digits = String(tableNumber ?? '').replace(/\D/g, '');
-      if (!digits) return;
-      const room = `table_${digits.padStart(2, '0')}`;
-      socket.join(room);
-      console.log(`[Socket.io] Socket ${socket.id} joined ${room}`);
+    socket.on('join_table', async (visit) => {
+      if (!visit || typeof visit.number !== 'string') return;
+      const table = await prisma.table.findUnique({ where: { number: visit.number } }).catch(() => null);
+      if (table && visit.token === visitKey(table)) socket.join(`visit_${visit.token}`);
     });
 
     // Kasir / Admin join ke room khusus kasir — wajib mengirim token JWT hasil login
@@ -63,7 +63,9 @@ export const emitToCashier = (event: string, payload: unknown) => {
 
 export const emitToTable = (tableNumber: string, event: string, payload: unknown) => {
   if (io) {
-    io.to(`table_${tableNumber}`).emit(event, payload);
+    void prisma.table.findUnique({ where: { number: tableNumber } }).then(table => {
+      if (table) io?.to(`visit_${visitKey(table)}`).emit(event, payload);
+    }).catch(() => console.warn('Gagal menyiarkan pembaruan meja'));
   }
 };
 

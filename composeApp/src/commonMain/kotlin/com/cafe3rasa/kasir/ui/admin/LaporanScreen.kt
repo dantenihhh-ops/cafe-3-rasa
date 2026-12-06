@@ -98,7 +98,7 @@ private fun formatNumber(v: Long): String {
 }
 
 @Composable
-fun LaporanScreen(store: AdminStore, compact: Boolean = false) {
+fun LaporanScreen(store: AdminStore, compact: Boolean = false, onOpenReviews: () -> Unit) {
     var period by rememberSaveable { mutableStateOf(Period.HARIAN) }
     var statusFilter by rememberSaveable { mutableStateOf("Semua") }
     var query by rememberSaveable { mutableStateOf("") }
@@ -156,6 +156,8 @@ fun LaporanScreen(store: AdminStore, compact: Boolean = false) {
                 downloadButton(Modifier)
             }
         }
+
+        OutlinedButton(onClick = onOpenReviews) { Text(AdminInfoPage.REVIEWS.title) }
 
         // Filter periode + label rentang
         val periodSwitch: @Composable (Modifier) -> Unit = { m ->
@@ -438,7 +440,7 @@ private fun StatusBadge(status: OrderStatus) {
 @org.jetbrains.compose.ui.tooling.preview.Preview
 @Composable
 private fun LaporanScreenPreview() {
-    LaporanScreen(store = AdminStore())
+    LaporanScreen(store = AdminStore(), onOpenReviews = {})
 }
 
 // ─── Unduh laporan (CSV) ─────────────────────────────────────────────────────

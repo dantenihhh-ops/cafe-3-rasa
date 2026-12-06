@@ -86,23 +86,29 @@ fun CashierDashboardScreen(
                 )
             },
             bottomBar = {
-                val methodLabel = if (state.selectedPaymentMethod != PaymentMethod.BELUM_DIPILIH)
-                    state.selectedPaymentMethod.label
-                else "TUNAI (CASH)"
-
-                PaymentSummaryBar(
-                    itemCount = state.totalItemCount,
-                    totalRupiah = state.totalRupiah,
-                    paymentMethod = methodLabel,
-                    onConfirm = {
-                        val finalMethod = if (state.selectedPaymentMethod != PaymentMethod.BELUM_DIPILIH)
-                            state.selectedPaymentMethod
-                        else PaymentMethod.CASH
-                        state.updatePaymentStatus(PaymentBillStatus.LUNAS, finalMethod)
+                Column {
+                    if (state.paymentDraft == null) state.paymentNotice?.let {
+                        Text(it, modifier = Modifier.fillMaxWidth().background(KasirColors.Surface).padding(12.dp))
                     }
-                )
+                    state.selectedOrder?.let { order ->
+                        PaymentSummaryBar(
+                            tableNumber = state.selectedTableNumber,
+                            itemCount = state.totalItemCount,
+                            totalRupiah = state.totalRupiah,
+                            status = when {
+                                order.paymentBillStatus == "LUNAS" -> "Lunas · ${state.selectedPaymentMethod.label}"
+                                order.status == "MENUNGGU_KONFIRMASI" -> "Menunggu konfirmasi dapur"
+                                else -> "Belum bayar"
+                            },
+                            enabled = !state.isBusy && order.paymentBillStatus != "LUNAS" && order.status in listOf("DIPROSES", "DISAJIKAN"),
+                            onReview = state::openPayment
+                        )
+                    }
+                }
             }
         ) { paddingValues ->
+            RecordPaymentDialog(state)
+            CashierActionDialogs(state)
             // Tarik layar ke bawah untuk memuat ulang data dari server
             PullToRefreshBox(
                 isRefreshing = state.isRefreshing,
@@ -213,6 +219,7 @@ private fun ExpandedDashboardLayout(
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // Table Map
+            CashierActionQueue(state)
             TableMapSection(
                 tables = state.filteredTables,
                 selectedTableNumber = state.selectedTableNumber,
@@ -249,6 +256,7 @@ private fun ExpandedDashboardLayout(
             val currentTable = state.tables.firstOrNull { it.number == state.selectedTableNumber }
 
             // Selected Table & Order List
+            KitchenSubmissions(state)
             OrderDetailSection(
                 tableNumber = state.selectedTableNumber,
                 isOccupied = state.selectedTableOccupied,
@@ -256,7 +264,8 @@ private fun ExpandedDashboardLayout(
                 orderSource = currentTable?.orderSource ?: OrderSource.KASIR,
                 paymentMethod = currentTable?.paymentMethod ?: PaymentMethod.BELUM_DIPILIH,
                 orderItems = state.orderItems,
-                onConfirmNewOrder = { state.confirmNewOrder(state.selectedTableNumber) },
+                onConfirmNewOrder = { state.selectedOrder?.let { state.confirmNewOrder(it) } },
+                hasSubmissionHistory = state.selectedOrder?.submissions?.isNotEmpty() == true,
                 orderStatus = state.selectedOrder?.status,
                 isPaid = state.selectedOrder?.paymentBillStatus == "LUNAS",
                 onMarkServed = { state.markOrderServed() },
@@ -280,18 +289,6 @@ private fun ExpandedDashboardLayout(
                 onAddItem = { state.addMenuItemToOrder(it) }
             )
 
-            // Payment Status Selection
-            PaymentStatusCard(
-                tableNumber = state.selectedTableNumber,
-                currentStatus = state.paymentStatus,
-                currentMethod = state.selectedPaymentMethod,
-                onStatusChanged = { newStatus ->
-                    state.updatePaymentStatus(newStatus, state.selectedPaymentMethod)
-                },
-                onMethodSelected = { newMethod ->
-                    state.updatePaymentStatus(PaymentBillStatus.LUNAS, newMethod)
-                }
-            )
         }
     }
 }
@@ -322,6 +319,7 @@ private fun MediumDashboardLayout(
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            CashierActionQueue(state)
             TableMapSection(
                 tables = state.filteredTables,
                 selectedTableNumber = state.selectedTableNumber,
@@ -355,6 +353,7 @@ private fun MediumDashboardLayout(
         ) {
             val currentTable = state.tables.firstOrNull { it.number == state.selectedTableNumber }
 
+            KitchenSubmissions(state)
             OrderDetailSection(
                 tableNumber = state.selectedTableNumber,
                 isOccupied = state.selectedTableOccupied,
@@ -362,7 +361,8 @@ private fun MediumDashboardLayout(
                 orderSource = currentTable?.orderSource ?: OrderSource.KASIR,
                 paymentMethod = currentTable?.paymentMethod ?: PaymentMethod.BELUM_DIPILIH,
                 orderItems = state.orderItems,
-                onConfirmNewOrder = { state.confirmNewOrder(state.selectedTableNumber) },
+                onConfirmNewOrder = { state.selectedOrder?.let { state.confirmNewOrder(it) } },
+                hasSubmissionHistory = state.selectedOrder?.submissions?.isNotEmpty() == true,
                 orderStatus = state.selectedOrder?.status,
                 isPaid = state.selectedOrder?.paymentBillStatus == "LUNAS",
                 onMarkServed = { state.markOrderServed() },
@@ -385,17 +385,6 @@ private fun MediumDashboardLayout(
                 onAddItem = { state.addMenuItemToOrder(it) }
             )
 
-            PaymentStatusCard(
-                tableNumber = state.selectedTableNumber,
-                currentStatus = state.paymentStatus,
-                currentMethod = state.selectedPaymentMethod,
-                onStatusChanged = { newStatus ->
-                    state.updatePaymentStatus(newStatus, state.selectedPaymentMethod)
-                },
-                onMethodSelected = { newMethod ->
-                    state.updatePaymentStatus(PaymentBillStatus.LUNAS, newMethod)
-                }
-            )
         }
     }
 }
@@ -427,7 +416,7 @@ private fun CompactDashboardLayout(
             MobileNavigationTab.values().forEach { tab ->
                 val isSelected = tab == state.mobileTab
                 val badgeCount = when (tab) {
-                    MobileNavigationTab.TABLE_MAP -> state.requests.size
+                    MobileNavigationTab.TABLE_MAP -> state.cashierActions.size
                     MobileNavigationTab.ORDER_DETAIL -> state.totalItemCount
                     MobileNavigationTab.QUICK_MENU -> null
                 }
@@ -435,7 +424,7 @@ private fun CompactDashboardLayout(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(34.dp)
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(if (isSelected) KasirColors.PrimaryTeal else KasirColors.Surface)
                         .border(
@@ -492,6 +481,7 @@ private fun CompactDashboardLayout(
         ) {
             when (state.mobileTab) {
                 MobileNavigationTab.TABLE_MAP -> {
+                    CashierActionQueue(state)
                     TableMapSection(
                         tables = state.filteredTables,
                         selectedTableNumber = state.selectedTableNumber,
@@ -515,6 +505,7 @@ private fun CompactDashboardLayout(
                 MobileNavigationTab.ORDER_DETAIL -> {
                     val currentTable = state.tables.firstOrNull { it.number == state.selectedTableNumber }
 
+                    KitchenSubmissions(state)
                     OrderDetailSection(
                         tableNumber = state.selectedTableNumber,
                         isOccupied = state.selectedTableOccupied,
@@ -522,7 +513,8 @@ private fun CompactDashboardLayout(
                         orderSource = currentTable?.orderSource ?: OrderSource.KASIR,
                         paymentMethod = currentTable?.paymentMethod ?: PaymentMethod.BELUM_DIPILIH,
                         orderItems = state.orderItems,
-                        onConfirmNewOrder = { state.confirmNewOrder(state.selectedTableNumber) },
+                        onConfirmNewOrder = { state.selectedOrder?.let { state.confirmNewOrder(it) } },
+                        hasSubmissionHistory = state.selectedOrder?.submissions?.isNotEmpty() == true,
                 orderStatus = state.selectedOrder?.status,
                 isPaid = state.selectedOrder?.paymentBillStatus == "LUNAS",
                 onMarkServed = { state.markOrderServed() },
@@ -533,17 +525,6 @@ private fun CompactDashboardLayout(
                         onDecrementQty = { state.decrementQuantity(it) }
                     )
 
-                    PaymentStatusCard(
-                        tableNumber = state.selectedTableNumber,
-                        currentStatus = state.paymentStatus,
-                        currentMethod = state.selectedPaymentMethod,
-                        onStatusChanged = { newStatus ->
-                            state.updatePaymentStatus(newStatus, state.selectedPaymentMethod)
-                        },
-                        onMethodSelected = { newMethod ->
-                            state.updatePaymentStatus(PaymentBillStatus.LUNAS, newMethod)
-                        }
-                    )
                 }
 
                 MobileNavigationTab.QUICK_MENU -> {

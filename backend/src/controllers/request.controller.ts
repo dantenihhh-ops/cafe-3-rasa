@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
+import { checkVisit } from '../utils/visit.js';
 import prisma from '../config/prisma.js';
 import { emitToCashier, emitToTable } from '../socket/index.js';
 import { AppError, normalizeTableNumber } from '../utils/http.js';
@@ -53,19 +54,28 @@ export const createRequest = async (req: Request, res: Response) => {
   const table = await prisma.table.findUnique({ where: { number: tableNumber } });
   if (!table) throw new AppError(404, `Meja ${tableNumber} tidak ditemukan`);
 
-  // Cegah spam: maksimal 1 permintaan menunggu per meja per 30 detik
-  const recent = await prisma.serviceRequest.findFirst({
-    where: { tableId: table.id, status: 'MENUNGGU', createdAt: { gte: new Date(Date.now() - 30_000) } },
-  });
-  if (recent) throw new AppError(429, 'Permintaan sebelumnya masih diproses, mohon tunggu sebentar');
-
   // Web lama selalu mengirim PANGGIL_PELAYAN, jadi jenis ditebak dari isi catatan
   const type = !data.type || data.type === 'PANGGIL_PELAYAN' ? detectType(data.message) : data.type;
 
-  const request = await prisma.serviceRequest.create({
-    data: { tableId: table.id, type, message: data.message?.trim() || null },
-    include: { table: true },
-  });
+  const request = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM tables WHERE id = ${table.id} FOR UPDATE`;
+    const current = await tx.table.findUniqueOrThrow({ where: { id: table.id }, include: { currentOrder: true } });
+    checkVisit(req, current);
+    // Cek setelah memperoleh kunci meja supaya dua kiriman serentak tidak sama-sama lolos.
+    const recent = await tx.serviceRequest.findFirst({
+      where: {
+        tableId: current.id,
+        status: { in: ['MENUNGGU', 'DIKONFIRMASI'] },
+        createdAt: { gte: new Date(Date.now() - 30_000) },
+      },
+    });
+    if (recent) throw new AppError(429, 'Permintaan sebelumnya masih diproses, mohon tunggu sebentar');
+    if (type === 'MINTA_BILL' && (!current.currentOrder || current.currentOrder.paymentBillStatus !== 'BELUM_BAYAR' || current.currentOrder.status === 'DIBATALKAN')) throw new AppError(409, 'Belum ada tagihan yang perlu dibayar.');
+    return tx.serviceRequest.create({
+      data: { tableId: current.id, type, message: data.message?.trim() || null },
+      include: { table: true },
+    });
+  }, { isolationLevel: 'ReadCommitted' });
 
   const payload = serializeRequest(request);
   emitToCashier('call_waiter', payload);
@@ -79,7 +89,16 @@ export const createRequest = async (req: Request, res: Response) => {
 
 // ─── KASIR ───────────────────────────────────────────────────────────────
 
-/** GET /api/requests — permintaan yang belum selesai */
+/** Status satu permintaan untuk pelanggan yang masih terhubung ke meja yang sama. */
+export const getRequestStatus = async (req: Request, res: Response) => {
+  const request = await prisma.serviceRequest.findUnique({ where: { id: req.params.id }, include: { table: true } });
+  if (!request) throw new AppError(404, 'Permintaan tidak ditemukan');
+  checkVisit(req, request.table);
+  res.set('Cache-Control', 'no-store');
+  return res.json({ success: true, data: { id: request.id, status: request.status, responseMessage: request.responseMessage } });
+};
+
+/** GET /api/requests - permintaan yang belum selesai */
 export const getActiveRequests = async (_req: Request, res: Response) => {
   const requests = await prisma.serviceRequest.findMany({
     where: { status: { in: ['MENUNGGU', 'DIKONFIRMASI'] } },
@@ -97,10 +116,13 @@ const respondSchema = z.object({
 export const respondRequest = async (req: Request, res: Response) => {
   const { responseMessage } = respondSchema.parse(req.body);
 
-  const updated = await prisma.serviceRequest.update({
-    where: { id: req.params.id },
-    data: { status: 'DIKONFIRMASI', responseMessage, confirmedAt: new Date() },
-    include: { table: true },
+  const updated = await prisma.$transaction(async tx => {
+    const { count } = await tx.serviceRequest.updateMany({
+      where: { id: req.params.id, status: 'MENUNGGU' },
+      data: { status: 'DIKONFIRMASI', responseMessage, confirmedAt: new Date() },
+    });
+    if (!count) throw new AppError(409, 'Permintaan ini sudah ditangani atau ditutup.');
+    return tx.serviceRequest.findUniqueOrThrow({ where: { id: req.params.id }, include: { table: true } });
   });
 
   const payload = serializeRequest(updated);

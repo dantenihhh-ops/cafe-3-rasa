@@ -78,6 +78,7 @@ model User {
 }
 
 model Table {
+  visitVersion   Int              @default(1)
   id             Int              @id @default(autoincrement())
   number         String           @unique
   area           String           @default("Indoor")
@@ -141,6 +142,7 @@ model Order {
   confirmedAt       DateTime?
   paidAt            DateTime?
   items             OrderItem[]
+  submissions       OrderSubmission[]
   currentForTable   Table?            @relation("TableCurrentOrder")
   createdAt         DateTime          @default(now())
   updatedAt         DateTime          @updatedAt
@@ -150,10 +152,27 @@ model Order {
   @@map("orders")
 }
 
+model OrderSubmission {
+  id           String   @id @db.Char(36)
+  orderId      String
+  order        Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  visitToken   String   @db.Char(64)
+  payloadHash  String   @db.Char(64)
+  isAddOn      Boolean?
+  createdAt    DateTime @default(now())
+  confirmedAt  DateTime?
+  customerNotes String? @db.VarChar(500)
+  items         OrderItem[]
+
+  @@map("order_submissions")
+}
+
 model OrderItem {
   id           String    @id @default(cuid())
   orderId      String
   order        Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  submissionId String?   @db.Char(36)
+  submission   OrderSubmission? @relation(fields: [submissionId], references: [id], onDelete: SetNull)
   // SetNull: menu boleh dihapus admin tanpa merusak riwayat pesanan
   menuItemId   String?
   menuItem     MenuItem? @relation(fields: [menuItemId], references: [id], onDelete: SetNull)

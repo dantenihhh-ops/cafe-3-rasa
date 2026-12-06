@@ -6,9 +6,13 @@
 // Jika web dibuka dari server backend (port 5000) -> pakai alamat yang sama.
 // Jika dibuka dari Live Server (port 5500) di laptop/HP -> arahkan ke port 5000 di host yang sama.
 const BACKEND_PORT = '5000';
-const SERVER_ORIGIN = window.location.port === BACKEND_PORT || window.location.port === ''
-  ? window.location.origin
-  : `${window.location.protocol}//${window.location.hostname}:${BACKEND_PORT}`;
+// Preview statis lokal (mis. `python -m http.server 5012`) tetap memakai
+// backend lab di 5010. Tanpa ini, halaman terlihat tetapi katalog jatuh ke
+// fallback karena request API ikut diarahkan ke port file-server.
+const isLocalPreview = ['localhost', '127.0.0.1'].includes(window.location.hostname)
+  && window.location.port && window.location.port !== '5010' && window.location.port !== BACKEND_PORT;
+const SERVER_ORIGIN = window.location.port === '5500' || isLocalPreview
+  ? `${window.location.protocol}//${window.location.hostname}:${isLocalPreview ? '5010' : BACKEND_PORT}` : location.origin;
 
 const API_BASE_URL = `${SERVER_ORIGIN}/api`;
 const SOCKET_SERVER_URL = SERVER_ORIGIN;
@@ -16,10 +20,11 @@ const SOCKET_SERVER_URL = SERVER_ORIGIN;
 let socket = null;
 
 function normalizeTableNumber(tableNum) {
-  if (!tableNum) return '04';
-  const clean = String(tableNum).replace(/\D/g, '');
-  return clean ? clean.padStart(2, '0') : '04';
+  if (!/^\d{1,3}$/.test(tableNum) || Number(tableNum) < 1) return null;
+  return String(tableNum).padStart(2, '0');
 }
+
+const visitHeaders = () => ({ 'X-Table-Visit': history.state?.visit || '' });
 
 /**
  * Inisialisasi koneksi Socket.io untuk meja saat ini
@@ -39,7 +44,7 @@ function initTableSocket(tableNumber) {
 
     socket.on('connect', () => {
       console.log(`[Socket.io] Terhubung ke server, bergabung ke room meja: table_${tableNum}`);
-      socket.emit('join_table', tableNum);
+      socket.emit('join_table', { number: tableNum, token: history.state?.visit });
     });
 
     // Dengarkan saat kasir mengonfirmasi pesanan meja ini
@@ -95,32 +100,33 @@ function initTableSocket(tableNumber) {
 /**
  * Kirim pesanan baru ke backend API
  */
-async function apiCreateOrder(tableNumber, cartItems, customerNotes = '') {
+async function apiCreateOrder(tableNumber, cartItems, submissionId) {
   try {
     const tableNum = normalizeTableNumber(tableNumber);
     const payload = {
       tableNumber: tableNum,
       orderSource: 'EMENU',
-      customerNotes: customerNotes || undefined,
       // Cukup kirim ID menu, jumlah & catatan. Nama & harga diambil server dari database.
       items: cartItems.map((item) => ({
         menuItemId: String(item.id),
         quantity: Number(item.qty || 1),
+        expectedPrice: item.price,
         note: item.note || undefined,
       })),
     };
 
     const res = await fetch(`${API_BASE_URL}/orders`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': submissionId, ...visitHeaders() },
       body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(10000),
     });
 
-    const data = await res.json().catch(() => ({ success: false, message: `Server error (${res.status})` }));
-    return data;
+    const data = await res.json();
+    return { ...data, status: res.status, uncertain: res.status >= 500 || res.status === 408 || (res.ok && (!data.success || !data.data?.id)) };
   } catch (err) {
     console.error('[API] Gagal mengirim pesanan ke server:', err);
-    return { success: false, message: 'Tidak dapat terhubung ke server kasir. Periksa koneksi internet.' };
+    return { success: false, uncertain: true };
   }
 }
 
@@ -138,7 +144,7 @@ async function apiCreateServiceRequest(tableNumber, type, message = '') {
 
     const res = await fetch(`${API_BASE_URL}/requests`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...visitHeaders() },
       body: JSON.stringify(payload),
     });
 
@@ -146,7 +152,7 @@ async function apiCreateServiceRequest(tableNumber, type, message = '') {
     return data;
   } catch (err) {
     console.error('[API] Gagal mengirim permintaan bantuan:', err);
-    return { success: false, message: err.message };
+    return { success: false, message: 'Belum bisa memastikan permintaan terkirim. Cek koneksi sebelum mencoba lagi.' };
   }
 }
 
@@ -208,7 +214,7 @@ async function apiLoadCategories() {
 async function apiGetActiveOrder(tableNumber) {
   try {
     const tableNum = normalizeTableNumber(tableNumber);
-    const res = await fetch(`${API_BASE_URL}/orders/table/${tableNum}/active`, { cache: 'no-store' });
+    const res = await fetch(`${API_BASE_URL}/orders/table/${tableNum}/active`, { cache: 'no-store', headers: visitHeaders(), signal: AbortSignal.timeout(6000) });
     return await res.json().catch(() => ({ success: false, message: `Server error (${res.status})` }));
   } catch (err) {
     return { success: false, message: 'Tidak dapat terhubung ke server kasir.' };
@@ -245,7 +251,21 @@ async function apiLoadMenu() {
   }
 }
 
+async function apiGetServiceRequestStatus(id) {
+  try {
+    const res = await fetch(`${API_BASE_URL}/requests/${encodeURIComponent(id)}/status`, {
+      cache: 'no-store', headers: visitHeaders(), signal: AbortSignal.timeout(3500),
+    });
+    if (!res.ok) return null;
+    const result = await res.json();
+    return result.success ? result.data : null;
+  } catch {
+    return null;
+  }
+}
+
 window.Cafe3RasaAPI = {
+  apiGetServiceRequestStatus,
   apiGetActiveOrder,
   apiLoadMenu,
   apiLoadCategories,

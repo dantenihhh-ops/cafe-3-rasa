@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env.js';
+import prisma from '../config/prisma.js';
 
 export interface AuthUserPayload {
   userId: string;
@@ -19,19 +20,35 @@ declare global {
 }
 
 /** Wajib login (Kasir atau Admin). Token dikirim di header: Authorization: Bearer <token> */
-export const authenticate = (req: Request, res: Response, next: NextFunction) => {
+export const authenticate = async (req: Request, res: Response, next: NextFunction) => {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return res.status(401).json({ success: false, message: 'Akses ditolak: silakan login terlebih dahulu' });
   }
 
+  let decoded: string | jwt.JwtPayload;
   try {
-    const decoded = jwt.verify(authHeader.slice(7), env.jwtSecret) as AuthUserPayload;
-    req.user = decoded;
-    return next();
+    decoded = jwt.verify(authHeader.slice(7), env.jwtSecret);
   } catch {
     return res.status(401).json({ success: false, message: 'Sesi login kadaluarsa atau tidak valid' });
   }
+  if (typeof decoded === 'string' || typeof decoded.userId !== 'string' || !decoded.userId) {
+    return res.status(401).json({ success: false, message: 'Sesi login kadaluarsa atau tidak valid' });
+  }
+
+  try {
+    const user = await prisma.user.findUnique({
+      where: { id: decoded.userId },
+      select: { id: true, isActive: true, username: true, role: true, fullName: true },
+    });
+    if (!user?.isActive) {
+      return res.status(401).json({ success: false, message: 'Akun tidak aktif atau tidak ditemukan' });
+    }
+    req.user = { userId: user.id, username: user.username, role: user.role, fullName: user.fullName };
+  } catch (error) {
+    return next(error);
+  }
+  return next();
 };
 
 /** Batasi endpoint ke peran tertentu. Admin selalu boleh mengakses endpoint Kasir. */
