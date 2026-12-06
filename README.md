@@ -1,182 +1,51 @@
-# ☕ Cafe 3 Rasa — Qris Digital & Kasir
+# Cafe 3 Rasa — Menu QR & Kasir
 
-![Platform](https://img.shields.io/badge/platform-Desktop%20%26%20Android-31837F?style=flat-square)
-![Kotlin](https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?style=flat-square&logo=kotlin&logoColor=white)
-![Compose](https://img.shields.io/badge/Compose%20Multiplatform-1.7.0-4285F4?style=flat-square)
-![Web](https://img.shields.io/badge/Web-HTML%2FCSS%2FJS-E34F26?style=flat-square)
+Pelanggan Cafe 3 Rasa by Maharewa memindai QR meja untuk memesan, melihat status pesanan, dan meminta bantuan. Kasir menangani pesanan serta pembayaran. Admin mengelola produk, kategori, akun staf, dan QR meja, serta melihat laporan penjualan dan ulasan pelanggan.
 
-> Aplikasi pemesanan digital untuk kafe **Cafe 3 Rasa by Maharewa** — pelanggan memesan lewat QR di meja, kasir mengelola meja & pesanan, admin mengelola produk, statistik, dan QR meja.
-
----
-
-## 🧩 Gambaran Besar
-
-Project ini terdiri dari **2 bagian** dalam satu monorepo:
-
-| Modul | Teknologi | Untuk siapa | Deskripsi |
-|---|---|---|---|
-| **`composeApp`** | Kotlin + Compose Multiplatform (Desktop **&** Android) | Kasir & Admin | Klim kasir (POS), panel admin (produk, statistik, meja/QR), splash screen |
-| **`tigarasa-web`** | HTML/CSS/JavaScript (statis) | Pelanggan | Menu, konfirmasi pesanan, live status, bantuan (dibuka lewat QR meja) |
-
-```
-cafe-3-rasa/
-├── composeApp/            # Kotlin Multiplatform — app kasir & admin
-│   └── src/
-│       ├── commonMain/    # Kode yang dipakai bersama (Desktop + Android)
-│       ├── desktopMain/   # Entry point Desktop (Main.kt)
-│       └── androidMain/   # Entry point Android (MainActivity.kt)
-└── tigarasa-web/          # Web pelanggan (statis)
-    ├── index.html         # Menu Catalog
-    ├── pesanan.html       # Konfirmasi Pesanan
-    ├── status.html        # Order Summary / live status
-    ├── bantuan.html       # Cashier Sync / bantuan
-    ├── css/style.css
-    └── js/{app,data}.js
-```
-
----
-
-## ✨ Fitur
-
-### 🛒 Web Pelanggan (`tigarasa-web`)
-- **Menu Catalog** — kategori, menu unggulan, daftar menu + harga, tambah ke keranjang
-- **Konfirmasi Pesanan** — ubah jumlah (stepper), catatan per menu, ringkasan tagihan + PB1 10%, tombol kirim
-- **Order Summary** — live status pesanan, timer estimasi masak (ETA), rincian & total
-- **Cashier Sync / Bantuan** — panggil waiter, minta bill, minta alat makan/tambahan
-- Keranjang & order tersimpan di `localStorage` per nomor meja
-- Mode meja dibaca dari URL: `index.html?meja=04`
-
-### 🧾 App Kasir (POS) — `composeApp`
-- **Peta Meja** — status tiap meja (terisi / kosong / butuh bill), filter, pilih meja
-- **Pesanan per Meja** — ubah jumlah, catatan, toggle okupansi, ganti meja, kosongkan meja
-- **Quick Menu** — tambah menu cepat ke pesanan
-- **Ringkasan Pembayaran** — sub-total, status tagihan, konfirmasi lunas
-
-### 🛠 Panel Admin — `composeApp`
-- **05 Login** — gerbang masuk ke panel admin
-- **07 Produk & Kategori** — daftar produk, tambah/edit/hapus, toggle ketersediaan, kelola kategori
-- **08 Log & Statistik** — KPI, grafik pendapatan per jam, menu terlaris, log pesanan (filter + pagination)
-- **09 Meja & QR** — daftar meja, tambah meja, preview + cetak QR meja
-
-### 🌀 Splash Screen
-- Animasi logo "Tiga Rasa" saat app dimulai
-
----
-
-## 🚀 Cara Menjalankan
-
-### Prasyarat
-| Kebutuhan | Versi |
+| Modul | Peran |
 |---|---|
-| Java (JDK) | 17+ (disarankan 21) |
-| Android SDK | API 34 (untuk build Android) |
-| Gradle | Sudah via wrapper (`gradlew`) |
+| [`backend/`](backend/) | API Express/TypeScript, autentikasi, dan pembaruan lewat Socket.IO. Data disimpan di MySQL/MariaDB melalui Prisma. |
+| [`tigarasa-web/`](tigarasa-web/) | Web pelanggan (HTML, CSS, JavaScript). Backend menyajikan halaman dan foto menu dari server yang sama. |
+| [`composeApp/`](composeApp/) | Aplikasi kasir dan admin untuk Android dan desktop, dibangun dengan Kotlin dan Compose Multiplatform. Staf masuk memakai akun aktif di server. |
 
-### Web pelanggan (tanpa server)
-Web ini statis — cukup buka dengan **Live Server** (VS Code):
+## Menjalankan demo lokal
 
-1. Buka folder `tigarasa-web` di VS Code.
-2. Install ekstensi **Live Server** (Ritwick Dey).
-3. Klik kanan `index.html` → **Open with Live Server**.
-4. Tambah nomor meja di URL, contoh: `http://127.0.0.1:5500/index.html?meja=04`
+### 1. Nyalakan database dan backend
 
-> 📱 **Coba dari HP:** pastikan HP & laptop dalam WiFi yang sama. Cari IP laptop (`ipconfig` → IPv4 Address), lalu buka `http://<IP-laptop>:5500/index.html?meja=04`.
+Gunakan Node.js dengan npm dan database **lab** MySQL/MariaDB yang sudah berisi skema, akun staf, dan meja demo. Dari folder `backend/`:
 
-### App kasir / admin (Desktop)
-```bash
-# jalankan langsung
-./gradlew :composeApp:run
+1. Untuk instalasi pertama, salin [`.env.example`](backend/.env.example) menjadi `.env` **jika `.env` belum ada**. Atur `DATABASE_URL` ke database lab, isi `JWT_SECRET`, dan gunakan `PORT=5010` untuk mengikuti contoh di bawah. Jangan commit `.env`.
+2. Jalankan `npm ci` untuk memasang dependensi, lalu `npm run dev` untuk menyalakan server.
+3. Buka `http://127.0.0.1:5010/api/health` untuk memeriksa koneksi backend. Jika aplikasi terbuka tetapi katalog kosong, cek juga `http://127.0.0.1:5010/api/menu` sebelum mengimpor data apa pun.
 
-# atau build distribusi
-./gradlew :composeApp:packageDmg      # macOS
-./gradlew :composeApp:packageMsi      # Windows
-./gradlew :composeApp:packageDeb      # Linux
-```
+### 2. Buka web pelanggan
 
-### App kasir / admin (Android)
-Buka folder project di **Android Studio**, tunggu sync, lalu tekan ▶ Run pada konfigurasi `composeApp` (Android).
-
----
-
-## 🔑 Alur Login Admin
-
-```
-Splash → POS Kasir (Peta Meja)
-           └─ tombol ⚙ (header) → Login Admin → Panel Admin
-                 └─ footer nav: Produk & Kategori / Log & Statistik / Meja & QR / Keluar
-```
-
-> Catatan: saat ini login bersifat simulasi (data statis). Belum ada autentikasi sungguhan.
-
----
-
-## 🧪 Perintah Build & Test
-
-| Perintah | Fungsi |
+| Alamat di laptop | Hasil yang diharapkan |
 |---|---|
-| `./gradlew :composeApp:compileKotlinDesktop` | Kompilasi cepat (Desktop) — cek kode |
-| `./gradlew :composeApp:build` | Build lengkap (semua target) |
-| `./gradlew :composeApp:run` | Jalankan app Desktop |
-| `./gradlew :composeApp:test` | Jalankan unit test (jika ada) |
+| `http://127.0.0.1:5010/` pada sesi baru | Menu bisa dilihat. Tanpa kunjungan meja yang valid, pelanggan tidak bisa mengirim pesanan atau meminta bantuan. |
+| `http://127.0.0.1:5010/?meja=98` | Contoh untuk lab yang memiliki meja 98. Setelah backend memvalidasi meja, pelanggan bisa menambah menu ke keranjang dan memesan. |
 
----
+Live Server tidak diperlukan dan **bukan pengganti backend**. Untuk HP fisik, gunakan alamat IP LAN laptop, bukan `127.0.0.1`, dan pastikan HP dapat menjangkau port backend. Membuka URL secara manual tidak menggantikan pengujian scan QR dengan kamera.
 
-## 📁 Struktur Kode (Compose)
+### 3. Buka aplikasi kasir/admin
 
-```
-com.cafe3rasa.kasir/
-├── App.kt                      # Root: splash → kasir → login → admin
-├── model/                      # data class & enum
-│   ├── MenuItem.kt             # MenuItemModel, OrderItemModel, OrderLogEntry, dll
-│   ├── Table.kt                # TableModel, TableStatus
-│   └── TableRequest.kt         # TableRequest, RequestBadgeType
-├── state/                      # state holder (bukan ViewModel — murni Compose)
-│   ├── CashierDashboardState.kt
-│   └── AdminPanelState.kt
-├── theme/                      # warna & tipografi (Color/Theme/Type.kt)
-├── splash/                     # splash screen
-└── ui/
-    ├── CashierDashboardScreen.kt
-    ├── components/             # section komponen kasir (header, order, payment, dll)
-    └── admin/                  # panel admin
-        ├── AdminChrome.kt      # header + footer nav admin
-        ├── AdminLoginScreen.kt
-        ├── AdminProdukScreen.kt
-        ├── AdminLogScreen.kt
-        ├── AdminMejaQrScreen.kt
-        └── AdminPanel.kt       # kerangka panel (header + isi + footer)
-```
+- **Desktop:** gunakan JDK 21 dan jalankan `./gradlew :composeApp:run` dari root repositori (`.\gradlew.bat :composeApp:run` di PowerShell).
+- **Android:** gunakan Android Studio dengan Android SDK 34. Pilih modul `composeApp`, lalu jalankan di perangkat atau emulator.
+- Di layar login, arahkan **Atur Server** ke alamat backend tanpa `/api`, lalu masuk dengan akun kasir atau admin lab. Di desktop pada laptop yang sama gunakan `http://127.0.0.1:5010`; pada Android Emulator standar gunakan `http://10.0.2.2:5010` untuk menjangkau laptop. Pada HP fisik gunakan alamat LAN seperti di atas.
 
----
+## Katalog Agustus 2026
 
-## 🎨 Tema & Palet
+[Data katalog](backend/prisma/menu-catalog-2026.json) berisi **108 menu baru**: 40 makanan, 40 minuman, dan 28 camilan. **114 produk** adalah hasil pada database lab saat verifikasi (108 baru + 6 yang sudah ada), bukan target produksi. Foto katalog ada di [`tigarasa-web/img/menu/`](tigarasa-web/img/menu/).
 
-Palet diambil dari desain UI project (lihat `theme/Color.kt`):
+**Merge kode tidak menjalankan impor atau mengubah database.** Menjalankan ulang [importer lab](backend/prisma/import-menu-2026.ts) dapat memperbarui harga dan ketersediaan item katalog dengan ID yang sama. Sebelum impor produksi, tinjau harga, varian, dan foto bersama pemilik menu serta siapkan backup dan prosedur pemulihan. Revert Git tidak membatalkan perubahan data.
 
-| Nama | Warna | Dipakai untuk |
+## Verifikasi
+
+| Pemeriksaan | Jalankan dari | Perintah |
 |---|---|---|
-| Teal | `#318380` | Aksen utama, tombol, elemen aktif |
-| Navy | `#1B2A4B` | Judul, header, teks kuat |
-| Coral/Rust | `#C1573F` | Aksen sekunder, status, tombol tegas |
-| Cream | `#F7EFDC` | Latar dekoratif (login arch) |
-| Mint | `#E8F2F1` | Latar soft / status sukses |
-| Peach | `#F9E6E0` | Latar soft / status peringatan |
+| Sesi staf, pesanan, pembayaran | `backend/` | `node --test --test-concurrency=1 tests/local/*.test.mjs` |
+| Tes desktop dan build APK debug | Root repositori | `./gradlew :composeApp:desktopTest :composeApp:assembleDebug` |
 
----
+Tes backend membuat data uji dan membutuhkan API lab aktif di `127.0.0.1:5010`. Jangan arahkan ke database produksi. Untuk pemeriksaan manual dan risiko yang masih terbuka, lihat [checklist review rilis](docs/reviews/2026-12-05-release-review.md).
 
-## ⚠️ Status & Roadmap
-
-Aks **dijalankan** (untuk demo PBL), tapi **belum tersambung backend**:
-
-- [x] UI & alur semua layar (mobile + desktop)
-- [x] Data statis / mock untuk demo
-- [ ] **Koneksi ke backend** (Firebase / REST API) — pesanan pelanggan masuk ke kasir
-- [ ] Autentikasi admin sungguhan (bukan simulasi)
-- [ ] Generator QR sungguhan (saat ini placeholder dekoratif)
-- [ ] Sinkronisasi real-time antara web & kasir
-
----
-
-## 📜 Lisensi
-
-© 2026 Cafe 3 Rasa by Maharewa. Project ini dibuat untuk keperluan **Proyek Belajar Lapangan (PBL)**.
+© 2026 Cafe 3 Rasa by Maharewa. Proyek Belajar Lapangan (PBL).
