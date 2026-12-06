@@ -1,6 +1,16 @@
-# Cafe 3 Rasa — Menu QR & Kasir
+# ☕ Cafe 3 Rasa — Menu QR & Kasir
 
-Pelanggan Cafe 3 Rasa by Maharewa memindai QR meja untuk memesan, melihat status pesanan, dan meminta bantuan. Kasir menangani pesanan serta pembayaran. Admin mengelola produk, kategori, akun staf, dan QR meja, serta melihat laporan penjualan dan ulasan pelanggan.
+![Platform: Desktop & Android](https://img.shields.io/badge/platform-Desktop%20%26%20Android-31837F?style=flat-square)
+![Kotlin 2.0.21](https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?style=flat-square&logo=kotlin&logoColor=white)
+![Compose Multiplatform 1.7.0](https://img.shields.io/badge/Compose%20Multiplatform-1.7.0-4285F4?style=flat-square)
+![Web: HTML, CSS & JavaScript](https://img.shields.io/badge/Web-HTML%2FCSS%2FJS-E34F26?style=flat-square)
+![Backend: TypeScript & Express](https://img.shields.io/badge/Backend-TypeScript%20%26%20Express-3178C6?style=flat-square&logo=typescript&logoColor=white)
+
+> Di **Cafe 3 Rasa by Maharewa**, pelanggan memesan dari meja lewat QR. Pesanan masuk ke aplikasi kasir, dan setelah dibayar, penjualannya tercatat di laporan admin.
+
+---
+
+## 🧩 Gambaran Besar
 
 | Modul | Peran |
 |---|---|
@@ -8,7 +18,15 @@ Pelanggan Cafe 3 Rasa by Maharewa memindai QR meja untuk memesan, melihat status
 | [`tigarasa-web/`](tigarasa-web/) | Web pelanggan (HTML, CSS, JavaScript). Backend menyajikan halaman dan foto menu dari server yang sama. |
 | [`composeApp/`](composeApp/) | Aplikasi kasir dan admin untuk Android dan desktop, dibangun dengan Kotlin dan Compose Multiplatform. Staf masuk memakai akun aktif di server. |
 
-## Menjalankan demo lokal
+## ✨ Fitur
+
+- **🛒 Pelanggan** — Lihat menu dan foto tanpa login. Setelah meja tervalidasi, tambahkan pesanan ke keranjang, ikuti statusnya, atau panggil staf dari halaman bantuan.
+- **🧾 Kasir** — Lihat pesanan per meja, konfirmasi item yang dikirim ke dapur, lalu periksa total tagihan sebelum mencatat pembayaran.
+- **📊 Admin** — Kelola foto dan ketersediaan produk, akun staf, serta QR meja. Buka **Laporan** untuk melihat penjualan per periode, membaca ulasan pelanggan, atau mengunduh CSV.
+
+---
+
+## 🚀 Cara Menjalankan Demo Lokal
 
 ### 1. Nyalakan database dan backend
 
@@ -33,13 +51,17 @@ Live Server tidak diperlukan dan **bukan pengganti backend**. Untuk HP fisik, gu
 - **Android:** gunakan Android Studio dengan Android SDK 34. Pilih modul `composeApp`, lalu jalankan di perangkat atau emulator.
 - Di layar login, arahkan **Atur Server** ke alamat backend tanpa `/api`, lalu masuk dengan akun kasir atau admin lab. Di desktop pada laptop yang sama gunakan `http://127.0.0.1:5010`; pada Android Emulator standar gunakan `http://10.0.2.2:5010` untuk menjangkau laptop. Pada HP fisik gunakan alamat LAN seperti di atas.
 
-## Katalog Agustus 2026
+---
+
+## 🍽️ Katalog Agustus 2026
 
 [Data katalog](backend/prisma/menu-catalog-2026.json) berisi **108 menu baru**: 40 makanan, 40 minuman, dan 28 camilan. **114 produk** adalah hasil pada database lab saat verifikasi (108 baru + 6 yang sudah ada), bukan target produksi. Foto katalog ada di [`tigarasa-web/img/menu/`](tigarasa-web/img/menu/).
 
 **Merge kode tidak menjalankan impor atau mengubah database.** Menjalankan ulang [importer lab](backend/prisma/import-menu-2026.ts) dapat memperbarui harga dan ketersediaan item katalog dengan ID yang sama. Sebelum impor produksi, tinjau harga, varian, dan foto bersama pemilik menu serta siapkan backup dan prosedur pemulihan. Revert Git tidak membatalkan perubahan data.
 
-## Verifikasi
+---
+
+## 🧪 Build & Verifikasi
 
 | Pemeriksaan | Jalankan dari | Perintah |
 |---|---|---|
@@ -48,4 +70,6 @@ Live Server tidak diperlukan dan **bukan pengganti backend**. Untuk HP fisik, gu
 
 Tes backend membuat data uji dan membutuhkan API lab aktif di `127.0.0.1:5010`. Jangan arahkan ke database produksi. Untuk pemeriksaan manual dan risiko yang masih terbuka, lihat [checklist review rilis](docs/reviews/2026-12-05-release-review.md).
 
-© 2026 Cafe 3 Rasa by Maharewa. Proyek Belajar Lapangan (PBL).
+---
+
+© 2026 **Cafe 3 Rasa by Maharewa** · Proyek Belajar Lapangan (PBL).
