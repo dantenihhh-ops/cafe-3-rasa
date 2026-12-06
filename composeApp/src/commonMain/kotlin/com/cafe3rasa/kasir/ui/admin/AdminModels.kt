@@ -52,7 +52,9 @@ data class AdminProduct(
     val available: Boolean = true,
     val filters: List<String> = emptyList(), // Filter opsional: Best Seller, Terlaris, Rekomendasi, dll.
     val imagePath: String? = null            // path gambar di web pelanggan, mis. img/nasi-campur.jpg
-)
+) {
+    val serverPhoto: String? = imagePath?.takeIf { it.startsWith("uploads/") || it.startsWith("img/menu/") }
+}
 
 data class DiningTable(
     val number: Int,

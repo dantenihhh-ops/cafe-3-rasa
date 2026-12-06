@@ -173,8 +173,8 @@ private fun ProductRowCompact(p: AdminProduct, onToggle: () -> Unit, onPickPhoto
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (p.image != null) {
                 Image(painterResource(p.image), p.name, contentScale = ContentScale.Crop, modifier = Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)).clickable { onPickPhoto() })
-            } else if (p.imagePath?.startsWith("uploads/") == true) {
-                RemoteImage(p.imagePath, p.name, modifier = Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)).clickable { onPickPhoto() })
+            } else if (p.serverPhoto != null) {
+                RemoteImage(p.serverPhoto, p.name, modifier = Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)).clickable { onPickPhoto() })
             } else {
                 Box(
                     Modifier.size(52.dp).clip(RoundedCornerShape(8.dp)).background(KasirColors.NeutralEmptyBg).border(1.dp, KasirColors.BorderLight, RoundedCornerShape(8.dp)).clickable { onPickPhoto() },
@@ -190,7 +190,7 @@ private fun ProductRowCompact(p: AdminProduct, onToggle: () -> Unit, onPickPhoto
                     }
                 }
                 Text(p.name, fontWeight = FontWeight.Bold, fontSize = 14.5.sp, color = KasirColors.TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(p.description, fontSize = 12.sp, color = KasirColors.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (p.description.isNotBlank()) Text(p.description, fontSize = 12.sp, color = KasirColors.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -232,8 +232,8 @@ private fun ProductRow(p: AdminProduct, onToggle: () -> Unit, onPickPhoto: () ->
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             if (p.image != null) {
                 Image(painterResource(p.image), p.name, contentScale = ContentScale.Crop, modifier = Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).clickable { onPickPhoto() })
-            } else if (p.imagePath?.startsWith("uploads/") == true) {
-                RemoteImage(p.imagePath, p.name, modifier = Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).clickable { onPickPhoto() })
+            } else if (p.serverPhoto != null) {
+                RemoteImage(p.serverPhoto, p.name, modifier = Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).clickable { onPickPhoto() })
             } else {
                 Box(
                     Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).background(KasirColors.NeutralEmptyBg).border(1.dp, KasirColors.BorderLight, RoundedCornerShape(8.dp)).clickable { onPickPhoto() },
@@ -248,7 +248,7 @@ private fun ProductRow(p: AdminProduct, onToggle: () -> Unit, onPickPhoto: () ->
                         Pill(tag.uppercase(), KasirColors.PrimaryDarkNavy, Color.White, 9.5f, 3.dp)
                     }
                 }
-                Text(p.description, fontSize = 12.sp, color = KasirColors.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (p.description.isNotBlank()) Text(p.description, fontSize = 12.sp, color = KasirColors.TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         Box(Modifier.width(100.dp)) { Pill(p.category.uppercase(), categoryColor(p.category), Color.White, 10.5f, 4.dp) }
@@ -548,7 +548,7 @@ private fun EditProductDialog(store: AdminStore, product: AdminProduct, onPickPh
                     val m = Modifier.size(64.dp).clip(RoundedCornerShape(8.dp))
                     when {
                         product.image != null -> Image(painterResource(product.image), product.name, contentScale = ContentScale.Crop, modifier = m)
-                        product.imagePath?.startsWith("uploads/") == true -> RemoteImage(product.imagePath, product.name, modifier = m)
+                        product.serverPhoto != null -> RemoteImage(product.serverPhoto, product.name, modifier = m)
                         else -> Box(m.background(KasirColors.NeutralEmptyBg), contentAlignment = Alignment.Center) {
                             Icon(Icons.Default.Image, null, tint = KasirColors.TextSubtle)
                         }
