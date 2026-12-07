@@ -296,12 +296,16 @@ private fun QuickMenuCard(
                     .border(1.dp, KasirColors.BorderLight, RoundedCornerShape(6.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(
-                    imageVector = if (item.category == MenuCategory.MINUMAN) Icons.Default.LocalCafe else Icons.Default.Restaurant,
-                    contentDescription = null,
-                    tint = if (item.category == MenuCategory.CAMILAN || item.category == MenuCategory.MINUMAN) KasirColors.AccentRust else KasirColors.PrimaryTeal,
-                    modifier = Modifier.size(20.dp)
-                )
+                val categoryIcon: @Composable () -> Unit = {
+                    Icon(
+                        imageVector = if (item.category == MenuCategory.MINUMAN) Icons.Default.LocalCafe else Icons.Default.Restaurant,
+                        contentDescription = null,
+                        tint = if (item.category == MenuCategory.CAMILAN || item.category == MenuCategory.MINUMAN) KasirColors.AccentRust else KasirColors.PrimaryTeal,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                if (item.imagePath.isNullOrBlank()) categoryIcon()
+                else RemoteImage(item.imagePath, "Foto ${item.name}", Modifier.fillMaxSize(), placeholder = categoryIcon)
             }
 
             // Name, Tags & Price

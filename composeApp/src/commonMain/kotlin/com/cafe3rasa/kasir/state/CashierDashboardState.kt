@@ -544,6 +544,7 @@ class CashierDashboardState {
         category = categoryName.toMenuCategory(),
         price = price,
         imageResName = imageResFor(image),
+        imagePath = image,
         description = description,
         isAvailable = isAvailable,
         filters = filters
