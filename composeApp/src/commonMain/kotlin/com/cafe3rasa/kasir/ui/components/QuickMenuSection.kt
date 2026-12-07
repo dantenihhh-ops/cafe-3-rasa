@@ -17,10 +17,16 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -288,9 +294,15 @@ private fun QuickMenuCard(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             // Thumbnail
+            var thumbnailVisible by remember(item.id) { mutableStateOf(false) }
             Box(
                 modifier = Modifier
                     .size(46.dp)
+                    .onGloballyPositioned { coordinates ->
+                        // This section lives inside a scroll container; off-screen cards should not fetch photos.
+                        val bounds = coordinates.boundsInWindow()
+                        thumbnailVisible = bounds.width > 0 && bounds.height > 0
+                    }
                     .clip(RoundedCornerShape(6.dp))
                     .background(KasirColors.NeutralEmptyBg)
                     .border(1.dp, KasirColors.BorderLight, RoundedCornerShape(6.dp)),
@@ -304,7 +316,7 @@ private fun QuickMenuCard(
                         modifier = Modifier.size(20.dp)
                     )
                 }
-                if (item.imagePath.isNullOrBlank()) categoryIcon()
+                if (!thumbnailVisible || item.imagePath.isNullOrBlank()) categoryIcon()
                 else RemoteImage(item.imagePath, "Foto ${item.name}", Modifier.fillMaxSize(), placeholder = categoryIcon)
             }
 

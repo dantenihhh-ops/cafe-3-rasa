@@ -141,7 +141,7 @@ class CashierDashboardState {
             val matchCategory = activeMenuCategory == MenuCategory.SEMUA || item.category == activeMenuCategory
             val matchTag = activeTagFilter.isNullOrBlank() || activeTagFilter == "Semua" || item.filters.contains(activeTagFilter)
             val matchSearch = menuSearchQuery.isBlank() || item.name.contains(menuSearchQuery, ignoreCase = true)
-            matchCategory && matchTag && matchSearch
+            item.isAvailable && matchCategory && matchTag && matchSearch
         }
 
     val emptyTables: List<TableModel>

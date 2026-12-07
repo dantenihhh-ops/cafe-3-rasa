@@ -23,11 +23,15 @@ import com.cafe3rasa.kasir.theme.KasirColors
 import io.ktor.client.request.get
 import io.ktor.client.statement.readRawBytes
 import io.ktor.http.isSuccess
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import org.jetbrains.compose.resources.ExperimentalResourceApi
 import org.jetbrains.compose.resources.decodeToImageBitmap
 
 /** Cache sederhana di memori agar gambar tidak diunduh berulang kali */
 private val imageCache = mutableMapOf<String, ImageBitmap>()
+private val imageRequests = Semaphore(4)
 
 /** Ubah path relatif server (mis. "uploads/menu/a.jpg") menjadi URL lengkap */
 fun serverAssetUrl(pathOrUrl: String): String =
@@ -54,11 +58,19 @@ fun RemoteImage(
 
     LaunchedEffect(url) {
         if (bitmap != null) return@LaunchedEffect
-        bitmap = runCatching {
-            val response = ApiClient.http.get(url)
-            if (!response.status.isSuccess()) return@runCatching null
-            response.readRawBytes().decodeToImageBitmap()
-        }.getOrNull()?.also { imageCache[url] = it }
+        bitmap = try {
+            imageRequests.withPermit {
+                imageCache[url] ?: run {
+                    val response = ApiClient.http.get(url)
+                    if (!response.status.isSuccess()) return@withPermit null
+                    response.readRawBytes().decodeToImageBitmap().also { imageCache[url] = it }
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        }
     }
 
     val current = bitmap
