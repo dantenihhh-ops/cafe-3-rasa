@@ -44,7 +44,10 @@ fun RemoteImage(
     pathOrUrl: String,
     contentDescription: String?,
     modifier: Modifier = Modifier,
-    contentScale: ContentScale = ContentScale.Crop
+    contentScale: ContentScale = ContentScale.Crop,
+    placeholder: @Composable () -> Unit = {
+        Icon(Icons.Default.Image, null, tint = KasirColors.TextSubtle, modifier = Modifier.size(18.dp))
+    }
 ) {
     val url = remember(pathOrUrl) { serverAssetUrl(pathOrUrl) }
     var bitmap by remember(url) { mutableStateOf(imageCache[url]) }
@@ -63,7 +66,7 @@ fun RemoteImage(
         Image(current, contentDescription, modifier = modifier, contentScale = contentScale)
     } else {
         Box(modifier.background(KasirColors.NeutralEmptyBg), contentAlignment = Alignment.Center) {
-            Icon(Icons.Default.Image, null, tint = KasirColors.TextSubtle, modifier = Modifier.size(18.dp))
+            placeholder()
         }
     }
 }
