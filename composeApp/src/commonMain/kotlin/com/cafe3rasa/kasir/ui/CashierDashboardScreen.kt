@@ -58,9 +58,10 @@ fun CashierDashboardScreen(
             .background(KasirColors.Background)
     ) {
         val screenWidth = maxWidth
-        val isCompact = screenWidth < 680.dp
-        val isMedium = screenWidth in 680.dp..1024.dp
-        val isExpanded = screenWidth > 1024.dp
+        // The split layout needs room for the fixed-width table list and order controls.
+        val isCompact = screenWidth < 680.dp || maxHeight > screenWidth
+        val isExpanded = !isCompact && screenWidth > 1024.dp
+        val isMedium = !isCompact && !isExpanded
 
         Scaffold(
             snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -425,6 +426,11 @@ private fun CompactDashboardLayout(
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(min = 48.dp)
+                        .then(when (tab) {
+                            MobileNavigationTab.ORDER_DETAIL -> Modifier.tourTarget("cashier-detail-tab")
+                            MobileNavigationTab.QUICK_MENU -> Modifier.tourTarget("cashier-menu-tab")
+                            else -> Modifier
+                        })
                         .clip(RoundedCornerShape(8.dp))
                         .background(if (isSelected) KasirColors.PrimaryTeal else KasirColors.Surface)
                         .border(

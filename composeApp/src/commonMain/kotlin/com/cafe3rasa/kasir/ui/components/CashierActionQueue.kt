@@ -15,6 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.cafe3rasa.kasir.ui.tourTarget
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -73,7 +74,7 @@ private fun KitchenSubmissionCard(submission: OrderSubmissionDto, onReview: () -
                     Text(if (pending) "Menunggu konfirmasi" else "Dikonfirmasi", style = KasirTypography.bodyMedium)
                 }
             }
-            if (pending) KitchenPrimaryButton("Tinjau kiriman", modifier = Modifier.align(Alignment.CenterVertically), onClick = onReview)
+            if (pending) KitchenPrimaryButton("Tinjau kiriman", modifier = Modifier.align(Alignment.CenterVertically).tourTarget("review"), onClick = onReview)
         }
     }
 }
@@ -147,7 +148,7 @@ fun CashierActionQueue(state: CashierDashboardState) {
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Perlu tindakan (${actions.size})", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("Perlu tindakan (${actions.size})", modifier = Modifier.tourTarget("queue"), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         if (state.loadError != null) Text("Data belum diperbarui. Menampilkan hasil terakhir yang tersedia.")
         if (actions.isEmpty() && state.loadError == null) Text("Tidak ada yang menunggu")
         actions.forEach { action ->

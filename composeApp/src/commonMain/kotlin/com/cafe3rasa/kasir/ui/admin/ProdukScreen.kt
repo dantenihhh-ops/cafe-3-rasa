@@ -19,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.cafe3rasa.kasir.ui.tourTarget
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -90,11 +91,11 @@ fun ProdukScreen(store: AdminStore, compact: Boolean = false) {
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             PageTitle("Produk & Kategori", "Produk baru langsung tampil di menu sesuai kategorinya.", compact = true)
-            FormField(search, { search = it }, "Cari produk...", leadingIcon = Icons.Default.Search)
+            FormField(search, { search = it }, "Cari produk...", Modifier.tourTarget("product-search"), leadingIcon = Icons.Default.Search)
             chips()
             AdminCard(padding = 0.dp) {
                 Box(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                    CardTitle("Daftar Produk", Icons.Default.Restaurant, trailing = "${visible.size}/${store.products.size}")
+                    CardTitle("Daftar Produk", Icons.Default.Restaurant, trailing = "${visible.size}/${store.products.size}", modifier = Modifier.tourTarget("products"))
                 }
                 HorizontalDivider(color = KasirColors.BorderLight)
                 if (visible.isEmpty()) {
@@ -122,7 +123,7 @@ fun ProdukScreen(store: AdminStore, compact: Boolean = false) {
             Box(Modifier.weight(1f)) {
                 PageTitle("Produk & Kategori", "Produk yang ditambahkan langsung tampil di menu pelanggan dan kasir sesuai kategorinya.")
             }
-            FormField(search, { search = it }, "Cari produk...", Modifier.width(280.dp), leadingIcon = Icons.Default.Search)
+            FormField(search, { search = it }, "Cari produk...", Modifier.width(280.dp).tourTarget("product-search"), leadingIcon = Icons.Default.Search)
         }
         chips()
         Row(
@@ -132,7 +133,7 @@ fun ProdukScreen(store: AdminStore, compact: Boolean = false) {
         ) {
             AdminCard(Modifier.weight(1f), padding = 0.dp) {
                 Box(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) {
-                    CardTitle("Daftar Produk", Icons.Default.Restaurant, trailing = "Menampilkan ${visible.size} dari ${store.products.size} produk")
+                    CardTitle("Daftar Produk", Icons.Default.Restaurant, trailing = "Menampilkan ${visible.size} dari ${store.products.size} produk", modifier = Modifier.tourTarget("products"))
                 }
                 HorizontalDivider(color = KasirColors.BorderLight)
                 Row(
@@ -301,7 +302,7 @@ private fun AddProductCard(store: AdminStore) {
     }
 
     AdminCard {
-        CardTitle("Tambah Produk Baru", Icons.Default.Add)
+        CardTitle("Tambah Produk Baru", Icons.Default.Add, modifier = Modifier.tourTarget("product-add"))
         Spacer(Modifier.height(12.dp))
         PhotoPickBox(photo, onPick = pickPhoto, onClear = { photo = null })
         Spacer(Modifier.height(12.dp))
@@ -436,7 +437,7 @@ private fun CategoryCard(store: AdminStore, onChanged: (String, String?) -> Unit
         )
     }
     AdminCard {
-        CardTitle("Kelola kategori", Icons.Default.BarChart, trailing = "${store.categories.size} kategori")
+        CardTitle("Kelola kategori", Icons.Default.BarChart, trailing = "${store.categories.size} kategori", modifier = Modifier.tourTarget("categories"))
         Spacer(Modifier.height(12.dp))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FormField(newCat, { newCat = it }, "Nama kategori baru", Modifier.weight(1f))

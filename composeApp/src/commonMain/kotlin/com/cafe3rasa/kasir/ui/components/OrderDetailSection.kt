@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.cafe3rasa.kasir.ui.tourTarget
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -153,6 +154,7 @@ fun OrderDetailSection(
                 )
                 Text(
                     text = "Tagihan lengkap Meja $tableNumber",
+                    modifier = Modifier.tourTarget("bill"),
                     style = KasirTypography.titleMedium.copy(
                         fontSize = 14.sp,
                         fontWeight = FontWeight.Bold,
@@ -242,6 +244,7 @@ private fun SelectedTableHeader(
             ) {
                 Text(
                     text = "Meja $tableNumber",
+                    modifier = Modifier.tourTarget("table-detail"),
                     style = KasirTypography.headlineLarge.copy(
                         fontWeight = FontWeight.Bold,
                         fontSize = 20.sp,
@@ -308,6 +311,7 @@ private fun SelectedTableHeader(
                         )
                         Text(
                             text = "Ganti Meja",
+                            modifier = Modifier.tourTarget("table-change"),
                             style = KasirTypography.labelLarge.copy(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
@@ -444,6 +448,7 @@ private fun SelectedTableHeader(
                     ) {
                         Text(
                             text = "Kosongkan",
+                            modifier = Modifier.tourTarget("clear"),
                             style = KasirTypography.labelLarge.copy(
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
@@ -763,6 +768,7 @@ private fun ServingStatusBanner(
                 ) {
                     Text(
                         text = "Tandai Disajikan",
+                        modifier = Modifier.tourTarget("served"),
                         fontWeight = FontWeight.Bold,
                         fontSize = 12.sp,
                         color = KasirColors.TextWhite

@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.cafe3rasa.kasir.ui.tourTarget
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -300,6 +301,7 @@ fun TableRequestSection(
                 )
                 Text(
                     text = "PERMINTAAN MEJA",
+                    modifier = Modifier.tourTarget("requests"),
                     style = KasirTypography.titleSmall.copy(
                         fontWeight = FontWeight.Bold,
                         color = KasirColors.TextPrimary

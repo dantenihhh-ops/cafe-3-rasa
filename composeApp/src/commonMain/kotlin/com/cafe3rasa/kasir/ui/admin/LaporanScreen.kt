@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.cafe3rasa.kasir.ui.tourTarget
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -138,7 +139,7 @@ fun LaporanScreen(store: AdminStore, compact: Boolean = false, onOpenReviews: ()
                 },
                 shape = RoundedCornerShape(9.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = KasirColors.AccentRust),
-                modifier = m.height(40.dp)
+                modifier = m.height(40.dp).tourTarget("csv")
             ) {
                 Icon(Icons.Default.Download, null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(8.dp))
@@ -157,12 +158,23 @@ fun LaporanScreen(store: AdminStore, compact: Boolean = false, onOpenReviews: ()
             }
         }
 
-        OutlinedButton(onClick = onOpenReviews) { Text(AdminInfoPage.REVIEWS.title) }
+        OutlinedCard(onClick = onOpenReviews, modifier = Modifier.fillMaxWidth().tourTarget("reviews")) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Default.Star, null, tint = KasirColors.PrimaryTeal)
+                Column(Modifier.weight(1f)) {
+                    Text(AdminInfoPage.REVIEWS.title, fontWeight = FontWeight.Bold)
+                    Text("Lihat rating dan komentar dari pelanggan", style = MaterialTheme.typography.bodySmall)
+                }
+                Icon(Icons.AutoMirrored.Filled.ArrowForward, null)
+            }
+        }
 
         // Filter periode + label rentang
         val periodSwitch: @Composable (Modifier) -> Unit = { m ->
             Row(
-                m
+                m.tourTarget("period")
                     .clip(RoundedCornerShape(10.dp))
                     .background(KasirColors.Surface)
                     .border(1.dp, KasirColors.BorderLight, RoundedCornerShape(10.dp))
@@ -201,7 +213,7 @@ fun LaporanScreen(store: AdminStore, compact: Boolean = false, onOpenReviews: ()
             ) {
                 Icon(Icons.Default.CalendarToday, null, tint = KasirColors.PrimaryTeal, modifier = Modifier.size(15.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(d.rangeLabel, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = KasirColors.TextPrimary)
+                Text(d.rangeLabel, modifier = Modifier.tourTarget("range"), fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = KasirColors.TextPrimary)
             }
             Spacer(Modifier.width(8.dp))
             SmallIconButton(
