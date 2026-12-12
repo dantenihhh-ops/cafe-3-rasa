@@ -4,7 +4,8 @@ import { Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { checkVisit } from '../utils/visit.js';
 import prisma from '../config/prisma.js';
-import { emitToCashier, emitToTable, emitToAll } from '../socket/index.js';
+import { emitToCashier, emitToTable, emitToAll, emitToVisit } from '../socket/index.js';
+import { visitKey } from '../utils/visit.js';
 import { AppError, normalizeTableNumber } from '../utils/http.js';
 import {
   orderInclude,
@@ -485,6 +486,9 @@ export const serveOrder = async (req: Request, res: Response) => {
 export const cancelOrder = async (req: Request, res: Response) => {
   const existing = await findOrderOr404(req.params.id);
   assertEditable(existing);
+  // Simpan kunci kunjungan SEBELUM dibatalkan: setelah itu visitVersion naik,
+  // sehingga room pelanggan lama tidak bisa lagi ditemukan lewat emitToTable.
+  const oldVisit = visitKey(existing.table);
 
   const { order, isCurrent } = await prisma.$transaction(async (tx) => {
     const current = await lockOrder(tx, existing);
@@ -508,7 +512,7 @@ export const cancelOrder = async (req: Request, res: Response) => {
   broadcastOrderUpdated(order);
   if (isCurrent) broadcastTableStatus(order.table, 'KOSONG');
   // Beri tahu pelanggan di meja tersebut
-  emitToTable(order.table.number, 'order_cancelled', { orderId: order.id, orderNumber: order.orderNumber });
+  emitToVisit(oldVisit, 'order_cancelled', { orderId: order.id, orderNumber: order.orderNumber });
 
   return res.json({ success: true, message: `Pesanan ${order.orderNumber} dibatalkan`, data: serializeOrder(order) });
 };

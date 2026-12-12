@@ -96,14 +96,28 @@ function showTopAlert(title, subtitle, { sound = false, duration = 5000 } = {}) 
   }
 }
 
+/** Tampilkan notifikasi satu kali saja per pesanan & jenis (walau event datang ganda / tab terbuka lebih dari satu) */
+function onceFor(kind, detail) {
+  const id = detail && (detail.orderId || detail.orderNumber);
+  if (!id) return true;
+  const key = `tigarasa_notified_${kind}_${id}`;
+  try {
+    if (localStorage.getItem(key)) return false;
+    localStorage.setItem(key, String(Date.now()));
+  } catch {}
+  return true;
+}
+
 // Berlaku di semua halaman (menu, keranjang, status, bantuan)
-window.addEventListener('cafe3rasa:order_served', () => {
+window.addEventListener('cafe3rasa:order_served', (e) => {
+  if (!onceFor('served', e.detail)) return;
   showTopAlert('Pesanan Anda sudah siap! 🎉', `Pesanan Meja ${MEJA} sudah disajikan. Selamat menikmati!`, { sound: true, duration: 6000 });
   systemNotify('Pesanan Anda sudah siap!', `Pesanan Meja ${MEJA} sudah disajikan. Selamat menikmati!`);
 });
-window.addEventListener('cafe3rasa:order_cancelled', () => {
-  showTopAlert('Pesanan dibatalkan kasir', 'Silakan hubungi kasir bila ada pertanyaan, atau pesan kembali dari menu.', { duration: 6000 });
-  try { navigator.vibrate && navigator.vibrate(200); } catch {}
+window.addEventListener('cafe3rasa:order_cancelled', (e) => {
+  if (!onceFor('cancelled', e.detail)) return;
+  showTopAlert('Pesanan dibatalkan kasir', 'Silakan hubungi kasir bila ada pertanyaan, atau pindai kembali QR di meja untuk memesan lagi.', { sound: true, duration: 7000 });
+  systemNotify('Pesanan dibatalkan kasir', 'Silakan hubungi kasir bila ada pertanyaan.');
 });
 window.addEventListener('cafe3rasa:order_confirmed', () => {
   showTopAlert('Pesanan dikonfirmasi kasir', 'Pesanan Anda sedang disiapkan di dapur.', { duration: 3500 });

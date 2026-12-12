@@ -74,3 +74,8 @@ export const emitToAll = (event: string, payload: unknown) => {
     io.emit(event, payload);
   }
 };
+
+/** Kirim ke room kunjungan tertentu (dipakai saat kunjungan meja baru saja ditutup, mis. pesanan dibatalkan) */
+export const emitToVisit = (visitToken: string, event: string, payload: unknown) => {
+  if (io) io.to(`visit_${visitToken}`).emit(event, payload);
+};
