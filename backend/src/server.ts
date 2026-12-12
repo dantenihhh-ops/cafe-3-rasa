@@ -20,6 +20,7 @@ import reviewRoutes from './routes/review.routes.js';
 import userRoutes from './routes/user.routes.js';
 import reportRoutes from './routes/report.routes.js';
 import qrRoutes from './routes/qr.routes.js';
+import { rateLimit } from './security/rateLimit.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -78,6 +79,12 @@ app.get('/api/health', async (_req: Request, res: Response) => {
 });
 
 // Mount Routes
+// Rate limit endpoint publik (hanya permintaan yang mengubah data)
+app.use('/api/auth/login', rateLimit({ name: 'login', max: 30, windowMs: 15 * 60 * 1000 }));
+app.use('/api/orders', rateLimit({ name: 'orders', max: 30, windowMs: 60 * 1000 }));
+app.use('/api/requests', rateLimit({ name: 'requests', max: 10, windowMs: 60 * 1000 }));
+app.use('/api/reviews', rateLimit({ name: 'reviews', max: 5, windowMs: 60 * 1000 }));
+
 app.use('/api/auth', authRoutes);
 app.use('/api/menu', menuRoutes);
 app.use('/api/categories', categoryRoutes);

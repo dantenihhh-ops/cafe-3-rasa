@@ -90,7 +90,15 @@ android {
 
     buildTypes {
         getByName("release") {
-            isMinifyEnabled = false
+            // KEAMANAN: build rilis dikecilkan & diacak (R8) agar kode sulit dibaca ulang,
+            // dan tidak bisa di-debug (debuggable=false adalah bawaan build rilis).
+            isMinifyEnabled = true
+            isShrinkResources = true
+            isDebuggable = false
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
         }
     }
 

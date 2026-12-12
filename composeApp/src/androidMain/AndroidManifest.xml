@@ -8,16 +8,17 @@
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <!--
-        usesCleartextTraffic="true": server backend berjalan di laptop lewat http://
-        (bukan https) di jaringan lokal/hotspot, sehingga Android perlu diizinkan.
+        KEAMANAN:
+        - allowBackup="false"        : data sesi (token login) tidak ikut dicadangkan / dipindah lewat adb backup.
+        - usesCleartextTraffic="false": app hanya boleh berkomunikasi lewat HTTPS (server: kelompok7.tkj3a.my.id).
     -->
     <application
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="Kasir Cafe 3 Rasa"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:usesCleartextTraffic="true"
+        android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
         <activity
             android:name=".MainActivity"

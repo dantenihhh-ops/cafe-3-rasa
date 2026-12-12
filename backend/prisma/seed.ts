@@ -10,9 +10,23 @@ import bcrypt from 'bcryptjs';
  * Seed aman dijalankan berulang kali (upsert): data yang sudah ada ikut diperbarui.
  */
 
+/**
+ * Password akun awal WAJIB diisi lewat .env (SEED_KASIR_PASSWORD / SEED_ADMIN_PASSWORD).
+ * Tidak ada password bawaan di kode: seed berhenti jika password kosong atau terlalu lemah.
+ */
+function seedPassword(name: string): string {
+  const value = (process.env[name] ?? '').trim();
+  const weak = ['kasir123', 'admin123', 'password', '12345678', 'admin', 'kasir'];
+  if (value.length < 10 || weak.includes(value.toLowerCase())) {
+    console.error(`[Seed] ${name} wajib diisi di .env dengan password kuat (min. 10 karakter, bukan password umum).`);
+    process.exit(1);
+  }
+  return value;
+}
+
 const USERS = [
-  { username: 'kasir', password: process.env.SEED_KASIR_PASSWORD || 'kasir123', fullName: 'Kasir Utama', role: Role.KASIR },
-  { username: 'admin', password: process.env.SEED_ADMIN_PASSWORD || 'admin123', fullName: 'Administrator', role: Role.ADMIN },
+  { username: 'kasir', password: seedPassword('SEED_KASIR_PASSWORD'), fullName: 'Kasir Utama', role: Role.KASIR },
+  { username: 'admin', password: seedPassword('SEED_ADMIN_PASSWORD'), fullName: 'Administrator', role: Role.ADMIN },
 ];
 
 const CATEGORIES = [

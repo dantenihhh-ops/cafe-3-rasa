@@ -54,5 +54,8 @@
   "type": "module",
   "prisma": {
     "seed": "tsx prisma/seed.ts"
+  },
+  "overrides": {
+    "mariadb": "3.5.5"
   }
 }
