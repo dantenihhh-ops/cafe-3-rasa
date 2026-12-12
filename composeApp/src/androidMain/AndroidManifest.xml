@@ -4,6 +4,8 @@
     <!-- Wajib untuk terhubung ke server backend Cafe 3 Rasa -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Getar saat pesanan baru / panggilan bantuan masuk -->
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <!--
         usesCleartextTraffic="true": server backend berjalan di laptop lewat http://
@@ -11,9 +13,9 @@
     -->
     <application
         android:allowBackup="true"
-        android:icon="@android:drawable/sym_def_app_icon"
+        android:icon="@mipmap/ic_launcher"
         android:label="Kasir Cafe 3 Rasa"
-        android:roundIcon="@android:drawable/sym_def_app_icon"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:usesCleartextTraffic="true"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">

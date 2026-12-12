@@ -50,6 +50,8 @@ fun OrderDetailSection(
     onToggleOccupancy: () -> Unit,
     onClearTable: () -> Unit,
     onChangeTable: () -> Unit,
+    hasUnpaidOrder: Boolean = false,       // ada pesanan belum lunas → tombol jadi "Batalkan Pesanan"
+    onCancelOrder: () -> Unit = {},
     onIncrementQty: (String) -> Unit,
     onDecrementQty: (String) -> Unit,
     modifier: Modifier = Modifier
@@ -68,7 +70,9 @@ fun OrderDetailSection(
             paymentMethod = paymentMethod,
             onToggleOccupancy = onToggleOccupancy,
             onClearTable = onClearTable,
-            onChangeTable = onChangeTable
+            onChangeTable = onChangeTable,
+            hasUnpaidOrder = hasUnpaidOrder,
+            onCancelOrder = onCancelOrder
         )
 
         // Banner Notifikasi Pesanan Baru (jika BARU_PESAN)
@@ -222,7 +226,9 @@ private fun SelectedTableHeader(
     paymentMethod: PaymentMethod = PaymentMethod.BELUM_DIPILIH,
     onToggleOccupancy: () -> Unit,
     onClearTable: () -> Unit,
-    onChangeTable: () -> Unit
+    onChangeTable: () -> Unit,
+    hasUnpaidOrder: Boolean = false,
+    onCancelOrder: () -> Unit = {}
 ) {
     Box(
         modifier = Modifier
@@ -434,8 +440,28 @@ private fun SelectedTableHeader(
                     }
                 }
 
-                // Tombol Kosongkan Meja / Reset jika terisi
-                if (isOccupied) {
+                // Pesanan belum lunas → "Batalkan Pesanan"; selain itu → "Kosongkan" meja
+                if (isOccupied && hasUnpaidOrder) {
+                    Box(
+                        modifier = Modifier
+                            .height(36.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(0xFFFDECEA))
+                            .border(1.dp, KasirColors.AccentRust, RoundedCornerShape(8.dp))
+                            .clickable { onCancelOrder() }
+                            .padding(horizontal = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "Batalkan Pesanan",
+                            style = KasirTypography.labelLarge.copy(
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = KasirColors.AccentRust
+                            )
+                        )
+                    }
+                } else if (isOccupied) {
                     Box(
                         modifier = Modifier
                             .height(36.dp)

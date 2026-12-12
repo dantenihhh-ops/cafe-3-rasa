@@ -1,7 +1,6 @@
 package com.cafe3rasa.kasir.ui.admin
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,11 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.cafe3rasa.kasir.ui.tourTarget
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -45,7 +40,8 @@ private val ORDER_URL: String
 @Composable
 fun MejaScreen(store: AdminStore, compact: Boolean = false) {
     var selected by rememberSaveable { mutableIntStateOf(4) }
-    val sel = store.tables.firstOrNull { it.number == selected } ?: store.tables.first()
+    // Daftar meja bisa masih kosong (sedang dimuat / gagal / belum ada meja) → jangan crash
+    val sel: DiningTable? = store.tables.firstOrNull { it.number == selected } ?: store.tables.firstOrNull()
     val perRow = if (compact) 2 else 4
 
     val stats: @Composable () -> Unit = {
@@ -73,7 +69,7 @@ fun MejaScreen(store: AdminStore, compact: Boolean = false) {
             store.tables.toList().chunked(perRow).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     row.forEach { t ->
-                        TableCard(t, t.number == sel.number, Modifier.weight(1f)) { selected = t.number }
+                        TableCard(t, t.number == sel?.number, Modifier.weight(1f)) { selected = t.number }
                     }
                     repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
                 }
@@ -93,7 +89,7 @@ fun MejaScreen(store: AdminStore, compact: Boolean = false) {
             PageTitle("Meja & QR Pemesanan", "Tambah meja baru lalu cetak QR-nya untuk ditempel di meja.", compact = true)
             stats()
             AddTableCard(store, onAdded = { selected = it })
-            QrPreviewCard(sel)
+            if (sel != null) QrPreviewCard(sel) else EmptyQrCard(store.isLoading)
             tableList()
         }
         return
@@ -122,7 +118,7 @@ fun MejaScreen(store: AdminStore, compact: Boolean = false) {
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             AddTableCard(store, onAdded = { selected = it })
-            QrPreviewCard(sel)
+            if (sel != null) QrPreviewCard(sel) else EmptyQrCard(store.isLoading)
         }
     }
 }
@@ -279,7 +275,7 @@ private fun QrPreviewCard(t: DiningTable) {
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             OutlinedButton(
-                onClick = { runCatching { uriHandler.openUri(serverAssetUrl("api/qr/$no.png?download=1")) } },
+                onClick = { runCatching { uriHandler.openUri(serverAssetUrl("qr.html?meja=$no&download=1")) } },
                 shape = RoundedCornerShape(9.dp),
                 border = BorderStroke(1.dp, KasirColors.BorderLight),
                 modifier = Modifier.weight(1f).height(40.dp).tourTarget("qr-download")
@@ -302,46 +298,16 @@ private fun QrPreviewCard(t: DiningTable) {
     }
 }
 
-@Composable
-private fun QrCode(seed: Int, modifier: Modifier = Modifier) {
-    val n = 25
-    val cells = remember(seed) { qrPattern(seed, n) }
-    Canvas(modifier.background(Color.White).padding(6.dp)) {
-        val cell = size.minDimension / n
-        for (r in 0 until n) {
-            for (c in 0 until n) {
-                if (cells[r * n + c]) {
-                    drawRect(Color(0xFF111827), Offset(c * cell, r * cell), Size(cell + 0.5f, cell + 0.5f))
-                }
-            }
-        }
-    }
-}
 
-private fun qrPattern(seed: Int, n: Int): BooleanArray {
-    var x = (seed.toLong() * 2654435761L) and 0xFFFFFFFFL
-    fun rnd(): Double {
-        x = x xor ((x shl 13) and 0xFFFFFFFFL)
-        x = x xor (x ushr 17)
-        x = x xor ((x shl 5) and 0xFFFFFFFFL)
-        return x.toDouble() / 4294967296.0
-    }
-    fun finder(r: Int, c: Int): Boolean? {
-        if (r < 0 || c < 0 || r > 7 || c > 7) return null
-        if (r == 7 || c == 7) return false
-        if (r == 0 || r == 6 || c == 0 || c == 6) return true
-        return r in 2..4 && c in 2..4
-    }
-    return BooleanArray(n * n) { i ->
-        val r = i / n
-        val c = i % n
-        finder(r, c) ?: finder(r, n - 1 - c) ?: finder(n - 1 - r, c)
-            ?: if (r in 16..20 && c in 16..20) {
-                val rr = r - 16
-                val cc = c - 16
-                rr == 0 || rr == 4 || cc == 0 || cc == 4 || (rr == 2 && cc == 2)
-            } else if (r == 6) c % 2 == 0
-            else if (c == 6) r % 2 == 0
-            else rnd() < 0.48
+/** Ditampilkan saat belum ada meja (masih dimuat dari server / belum ada data) */
+@Composable
+private fun EmptyQrCard(loading: Boolean) {
+    AdminCard {
+        Text("Preview Cetak QR", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = KasirColors.TextPrimary)
+        Spacer(Modifier.height(10.dp))
+        Text(
+            if (loading) "Memuat daftar meja dari server..." else "Belum ada meja. Tambahkan meja baru untuk membuat QR-nya.",
+            fontSize = 13.sp, color = KasirColors.TextMuted
+        )
     }
 }

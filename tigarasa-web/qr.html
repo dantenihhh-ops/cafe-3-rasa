@@ -16,10 +16,15 @@
     header p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
     header .spacer { flex: 1; }
     button { font: inherit; font-weight: 700; border: 0; border-radius: 10px; padding: 10px 18px; background: var(--coral); color: #fff; cursor: pointer; }
+    button.secondary { background: #fff; color: var(--navy); border: 1.5px solid var(--border); }
+    button:disabled { opacity: .6; cursor: wait; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .card .dl { margin-top: 12px; padding: 8px 14px; font-size: 13px; background: var(--teal); }
+    @media (max-width: 560px) { header { flex-wrap: wrap; } header .spacer { display: none; } .actions { width: 100%; } .actions button { flex: 1; } }
     .info { margin: 16px 24px 0; color: var(--muted); font-size: 13px; }
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 18px; padding: 20px 24px 40px; }
     .card { background: #fff; border: 2px solid var(--navy); border-radius: 16px; padding: 18px; text-align: center; break-inside: avoid; page-break-inside: avoid; }
-    .card .logo { width: 56px; height: 56px; }
+    .card .logo { width: 56px; height: 56px; display: block; margin: 0 auto; }
     .card .meja { display: inline-block; margin: 6px 0 10px; padding: 4px 14px; border-radius: 999px; background: var(--navy); color: #fff; font-weight: 900; font-size: 18px; letter-spacing: .5px; }
     .card .qr { width: 100%; max-width: 200px; aspect-ratio: 1; display: block; margin: 0 auto; }
     .card .cta { font-weight: 700; font-size: 14px; margin: 10px 0 2px; }
@@ -27,7 +32,7 @@
     .card .area { color: var(--teal); font-size: 12px; font-weight: 500; margin-top: 4px; }
     .empty { padding: 40px; text-align: center; color: var(--muted); }
     @media print {
-      header, .info { display: none; }
+      header, .info, .card .dl { display: none; }
       body { background: #fff; }
       .grid { grid-template-columns: repeat(2, 1fr); gap: 12mm; padding: 0; }
       .card { border-width: 1.5px; }
@@ -42,16 +47,105 @@
       <p>Scan QR membuka menu dan mengunci pesanan ke meja tersebut.</p>
     </div>
     <div class="spacer"></div>
-    <button type="button" onclick="window.print()">Cetak</button>
+    <div class="actions">
+      <button type="button" class="secondary" id="btn-all">Unduh Semua Gambar</button>
+      <button type="button" onclick="window.print()">Cetak</button>
+    </div>
   </header>
   <p class="info" id="info">Memuat daftar meja...</p>
   <main class="grid" id="grid"></main>
 
   <script>
+
+    // ─── Buat gambar kartu QR (PNG) di canvas, ukuran A6 tegak (105 × 148 mm @ ±290 dpi) ───
+    const W = 1200, H = 1700;
+    const loadImg = (src) => new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('Gambar tidak bisa dimuat: ' + src));
+      img.src = src;
+    });
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+    function fitText(ctx, text, maxWidth, size, weight) {
+      let s = size;
+      do { ctx.font = `${weight} ${s}px Roboto, system-ui, sans-serif`; s -= 2; } while (ctx.measureText(text).width > maxWidth && s > 12);
+    }
+
+    async function renderCard(t) {
+      await document.fonts.ready;
+      const [logo, qr] = await Promise.all([loadImg('img/logo.png'), loadImg(t.qrImage)]);
+      const c = document.createElement('canvas');
+      c.width = W; c.height = H;
+      const ctx = c.getContext('2d');
+
+      // Latar & bingkai
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, W, H);
+      roundRect(ctx, 30, 30, W - 60, H - 60, 56);
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = '#1B2A4A';
+      ctx.stroke();
+
+      // Logo
+      const logoSize = 230;
+      ctx.drawImage(logo, (W - logoSize) / 2, 90, logoSize, logoSize);
+
+      // Label MEJA
+      const label = `MEJA ${t.number}`;
+      ctx.font = '900 82px Roboto, system-ui, sans-serif';
+      const pillW = ctx.measureText(label).width + 110, pillH = 128;
+      roundRect(ctx, (W - pillW) / 2, 350, pillW, pillH, pillH / 2);
+      ctx.fillStyle = '#1B2A4A';
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, W / 2, 350 + pillH / 2 + 4);
+
+      // QR (tanpa penghalusan agar tetap tajam saat dicetak)
+      const qrSize = 820;
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(qr, (W - qrSize) / 2, 520, qrSize, qrSize);
+      ctx.imageSmoothingEnabled = true;
+
+      // Teks
+      ctx.fillStyle = '#111827';
+      ctx.font = '700 60px Roboto, system-ui, sans-serif';
+      ctx.fillText('Scan untuk lihat menu & pesan', W / 2, 1420);
+      ctx.fillStyle = '#6B7280';
+      fitText(ctx, t.orderUrl, W - 200, 38, 400);
+      ctx.fillText(t.orderUrl, W / 2, 1500);
+      ctx.fillStyle = '#2E7D78';
+      ctx.font = '500 42px Roboto, system-ui, sans-serif';
+      ctx.fillText(`${t.area} · ${t.capacity} kursi`, W / 2, 1570);
+      return c;
+    }
+
+    async function downloadCard(t) {
+      const canvas = await renderCard(t);
+      const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `QR-Meja-${t.number}.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    }
     (async function () {
       const grid = document.getElementById('grid');
       const info = document.getElementById('info');
-      const onlyTable = new URLSearchParams(location.search).get('meja');
+      const params = new URLSearchParams(location.search);
+      const onlyTable = params.get('meja');
       const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
       try {
         const res = await fetch('/api/qr', { cache: 'no-store' });
@@ -59,12 +153,13 @@
         if (!json.success) throw new Error(json.message || 'Gagal memuat');
         let tables = json.data;
         if (onlyTable) tables = tables.filter((t) => t.number === String(onlyTable).padStart(2, '0'));
+        if (tables.length <= 1) document.getElementById('btn-all').hidden = true;
         if (!tables.length) {
           grid.innerHTML = '<div class="empty">Belum ada meja.</div>';
           info.textContent = '';
           return;
         }
-        info.textContent = `${tables.length} meja. Tekan "Cetak" untuk mencetak (2 kartu per baris).`;
+        info.textContent = `${tables.length} meja. Tekan "Unduh Gambar" untuk menyimpan kartu sebagai PNG, atau "Cetak" untuk mencetak (2 kartu per baris).`;
         grid.innerHTML = tables.map((t) => `
           <article class="card">
             <img class="logo" src="img/logo.png" alt="">
@@ -73,7 +168,41 @@
             <div class="cta">Scan untuk lihat menu &amp; pesan</div>
             <div class="url">${esc(t.orderUrl)}</div>
             <div class="area">${esc(t.area)} · ${esc(t.capacity)} kursi</div>
+            <button type="button" class="dl" data-meja="${esc(t.number)}">Unduh Gambar</button>
           </article>`).join('');
+
+        // Tombol unduh per kartu
+        grid.querySelectorAll('.dl').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const t = tables.find((x) => x.number === btn.dataset.meja);
+            btn.disabled = true;
+            try { await downloadCard(t); } catch (e) { alert('Gagal membuat gambar: ' + e.message); }
+            btn.disabled = false;
+          });
+        });
+
+        // Unduh semua kartu satu per satu (browser bisa meminta izin "unduh banyak file")
+        const btnAll = document.getElementById('btn-all');
+        btnAll.addEventListener('click', async () => {
+          btnAll.disabled = true;
+          try {
+            for (let i = 0; i < tables.length; i++) {
+              btnAll.textContent = `Mengunduh ${i + 1}/${tables.length}...`;
+              await downloadCard(tables[i]);
+              await new Promise((r) => setTimeout(r, 500));
+            }
+          } catch (e) {
+            alert('Gagal membuat gambar: ' + e.message);
+          }
+          btnAll.textContent = 'Unduh Semua Gambar';
+          btnAll.disabled = false;
+        });
+
+        // Dibuka dari app admin (tombol "Unduh PNG"): langsung unduh kartu meja tersebut
+        if (onlyTable && params.get('download') === '1' && tables.length === 1) {
+          info.textContent = `Kartu QR Meja ${tables[0].number} sedang diunduh. Jika tidak muncul, tekan "Unduh Gambar".`;
+          try { await downloadCard(tables[0]); } catch (e) { info.textContent = 'Gagal membuat gambar: ' + e.message; }
+        }
       } catch (err) {
         info.textContent = '';
         grid.innerHTML = `<div class="empty">Gagal memuat daftar meja: ${esc(err.message)}</div>`;

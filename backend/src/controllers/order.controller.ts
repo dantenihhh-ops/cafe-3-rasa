@@ -507,6 +507,8 @@ export const cancelOrder = async (req: Request, res: Response) => {
 
   broadcastOrderUpdated(order);
   if (isCurrent) broadcastTableStatus(order.table, 'KOSONG');
+  // Beri tahu pelanggan di meja tersebut
+  emitToTable(order.table.number, 'order_cancelled', { orderId: order.id, orderNumber: order.orderNumber });
 
   return res.json({ success: true, message: `Pesanan ${order.orderNumber} dibatalkan`, data: serializeOrder(order) });
 };

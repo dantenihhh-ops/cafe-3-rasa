@@ -61,6 +61,11 @@ function initTableSocket(tableNumber) {
       window.dispatchEvent(event);
     });
 
+    // Kasir membatalkan pesanan meja ini
+    socket.on('order_cancelled', (data) => {
+      window.dispatchEvent(new CustomEvent('cafe3rasa:order_cancelled', { detail: data }));
+    });
+
     // Kasir menandai permintaan bantuan sudah selesai ditangani
     socket.on('service_completed', (data) => {
       window.dispatchEvent(new CustomEvent('cafe3rasa:service_completed', { detail: data }));

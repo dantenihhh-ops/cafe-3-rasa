@@ -10,6 +10,105 @@ let MEJA = normalizeTableNumber(params.get('meja'));
 const withMeja = (page) => MEJA ? `${page}?meja=${MEJA}&lanjut=1` : page;
 const scanHint = 'Pindai QR di meja untuk memesan atau memanggil pelayan.';
 
+// ---------- Notifikasi pesanan (banner atas + bunyi + getar + notifikasi HP) ----------
+// Bunyi dibuat langsung di browser (Web Audio), tidak perlu file suara.
+let audioCtx = null;
+function unlockAudio() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  } catch {}
+}
+// Browser hanya mengizinkan suara setelah pengguna pernah menyentuh halaman
+['pointerdown', 'touchstart', 'keydown'].forEach((ev) => window.addEventListener(ev, unlockAudio, { once: true, passive: true }));
+
+/** Bunyi "ding-dong" diulang 3x (± 4 detik) agar pelanggan pasti mendengar */
+function playChime() {
+  try {
+    unlockAudio();
+    if (!audioCtx) return;
+    const notes = [];
+    for (let r = 0; r < 3; r++) {
+      const base = r * 1.35;
+      notes.push([1046.5, base], [783.99, base + 0.3], [659.25, base + 0.6]);
+    }
+    notes.forEach(([freq, at]) => {
+      const t = audioCtx.currentTime + at;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.5, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 1.0);
+      osc.connect(gain).connect(audioCtx.destination);
+      osc.start(t);
+      osc.stop(t + 1.05);
+    });
+  } catch {}
+}
+
+/** Minta izin notifikasi HP (dipanggil saat pelanggan menekan "Kirim Pesanan") */
+function askNotificationPermission() {
+  try {
+    if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+  } catch {}
+}
+
+let swReg = null;
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').then((r) => { swReg = r; }).catch(() => {});
+}
+
+/** Notifikasi sistem HP (hanya jika diizinkan); berguna saat pelanggan sedang membuka aplikasi lain */
+function systemNotify(title, body) {
+  try {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const opts = { body, icon: 'img/logo.png', badge: 'img/logo.png', tag: `tigarasa-${MEJA}`, renotify: true, vibrate: [200, 100, 200] };
+    if (swReg && swReg.showNotification) swReg.showNotification(title, opts);
+    else new Notification(title, opts);
+  } catch {}
+}
+
+let topAlertTimer;
+/** Banner yang turun dari atas layar lalu naik lagi */
+function showTopAlert(title, subtitle, { sound = false, duration = 5000 } = {}) {
+  let el = document.querySelector('.top-alert');
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'top-alert';
+    el.setAttribute('role', 'alert');
+    el.innerHTML = '<div class="top-alert-icon">🍽️</div><div class="top-alert-text"><b></b><span></span></div>';
+    el.addEventListener('click', () => el.classList.remove('show'));
+    document.body.appendChild(el);
+  }
+  el.querySelector('b').textContent = title;
+  el.querySelector('span').textContent = subtitle;
+  // paksa animasi ulang
+  el.classList.remove('show');
+  void el.offsetWidth;
+  el.classList.add('show');
+  clearTimeout(topAlertTimer);
+  topAlertTimer = setTimeout(() => el.classList.remove('show'), duration);
+  if (sound) {
+    playChime();
+    try { navigator.vibrate && navigator.vibrate([300, 150, 300, 150, 300]); } catch {}
+  }
+}
+
+// Berlaku di semua halaman (menu, keranjang, status, bantuan)
+window.addEventListener('cafe3rasa:order_served', () => {
+  showTopAlert('Pesanan Anda sudah siap! 🎉', `Pesanan Meja ${MEJA} sudah disajikan. Selamat menikmati!`, { sound: true, duration: 6000 });
+  systemNotify('Pesanan Anda sudah siap!', `Pesanan Meja ${MEJA} sudah disajikan. Selamat menikmati!`);
+});
+window.addEventListener('cafe3rasa:order_cancelled', () => {
+  showTopAlert('Pesanan dibatalkan kasir', 'Silakan hubungi kasir bila ada pertanyaan, atau pesan kembali dari menu.', { duration: 6000 });
+  try { navigator.vibrate && navigator.vibrate(200); } catch {}
+});
+window.addEventListener('cafe3rasa:order_confirmed', () => {
+  showTopAlert('Pesanan dikonfirmasi kasir', 'Pesanan Anda sedang disiapkan di dapur.', { duration: 3500 });
+});
+
 // ---------- Penyimpanan ----------
 let KEY_CART, KEY_ORDERS, KEY_REQ, KEY_SUBMISSION;
 const load = (k, def) => { try { return JSON.parse(localStorage.getItem(k)) ?? def; } catch { return def; } };
@@ -397,6 +496,10 @@ function pagePesanan() {
     sending = true;
     updateControls();
 
+    // Siapkan suara & minta izin notifikasi selagi masih ada sentuhan pengguna
+    unlockAudio();
+    askNotificationPermission();
+
     const reconcile = async () => {
       const fresh = await window.Cafe3RasaAPI.apiLoadMenu();
       if (!fresh) { showNotice('Menu belum bisa diperiksa. Cek koneksi, lalu coba lagi. Keranjang tetap tersimpan.', true); return false; }
@@ -623,14 +726,9 @@ function pageStatus() {
   setInterval(() => { if (!document.hidden) load({ quiet: true }); }, 4000);
 
   // Notifikasi real-time dari kasir, lalu tampilan disegarkan dari server
-  window.addEventListener('cafe3rasa:order_confirmed', () => {
-    toast('Pesanan dikonfirmasi kasir dan sedang dimasak');
-    load();
-  });
-  window.addEventListener('cafe3rasa:order_served', () => {
-    toast('Pesanan Anda sudah disajikan. Selamat menikmati!');
-    load();
-  });
+  // (banner + bunyi ditangani global; di sini cukup segarkan tampilan)
+  window.addEventListener('cafe3rasa:order_confirmed', () => load());
+  window.addEventListener('cafe3rasa:order_served', () => load());
   window.addEventListener('cafe3rasa:payment_completed', (e) => {
     if (e.detail && e.detail.paymentBillStatus === 'LUNAS') {
       toast(`Pembayaran lunas (${e.detail.paymentMethod === 'TRANSFER' ? 'Transfer' : 'Cash'}). Terima kasih!`);

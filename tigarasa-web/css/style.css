@@ -1100,6 +1100,40 @@ textarea.notepad:disabled {
   100% { transform: scale(1); }
 }
 
+/* ── Notifikasi atas (pesanan siap / dikonfirmasi) ── */
+.top-alert {
+  position: fixed;
+  top: 10px;
+  left: 50%;
+  transform: translate(-50%, calc(-100% - 20px));
+  width: min(520px, calc(100% - 24px));
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--navy);
+  color: #FFFFFF;
+  box-shadow: 0 10px 30px rgba(15, 23, 42, 0.35);
+  z-index: 100;
+  cursor: pointer;
+  transition: transform 0.35s cubic-bezier(.2, .9, .3, 1.2);
+}
+.top-alert.show { transform: translate(-50%, 0); }
+.top-alert-icon {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--coral);
+  font-size: 20px;
+}
+.top-alert-text { display: flex; flex-direction: column; min-width: 0; }
+.top-alert-text b { font-size: 15px; }
+.top-alert-text span { font-size: 12.5px; opacity: 0.85; }
+
 
 /* ================================================================
    MODE FULL-WIDTH: TABLET & DESKTOP (Layar >= 768px, >= 1024px, >= 1360px)

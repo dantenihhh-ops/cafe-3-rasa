@@ -26,6 +26,7 @@ import com.cafe3rasa.kasir.theme.KasirTypography
 import com.cafe3rasa.kasir.state.AdminPanelState
 import com.cafe3rasa.kasir.ui.components.*
 import kotlinx.coroutines.launch
+import kotlinx.datetime.toLocalDateTime
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 
@@ -64,12 +65,12 @@ fun CashierDashboardScreen(
         val isMedium = !isCompact && !isExpanded
 
         Scaffold(
-            snackbarHost = { SnackbarHost(snackbarHostState) },
+            snackbarHost = { AppSnackbarHost(snackbarHostState) },
             topBar = {
                 CashierHeader(
                     isCompact = isCompact,
                     activeTableCount = state.tables.count { it.status != com.cafe3rasa.kasir.model.TableStatus.KOSONG },
-                    currentTimeText = "09:41 WIB",
+                    currentTimeText = rememberWitaClock(),
                     onNotificationClick = {
                         coroutineScope.launch {
                             snackbarHostState.showSnackbar(
@@ -150,6 +151,16 @@ fun CashierDashboardScreen(
                 }
             }
 
+            // Dialog konfirmasi Batalkan Pesanan
+            if (state.showCancelOrderDialog) {
+                CancelOrderDialog(
+                    tableNumber = state.selectedTableNumber,
+                    summary = state.cancelOrderSummary,
+                    onConfirm = { state.cancelSelectedOrder() },
+                    onDismiss = { state.showCancelOrderDialog = false }
+                )
+            }
+
             // Dialog Ganti Meja (Pindah ke meja yang berstatus kosong/belum aktif)
             if (state.showChangeTableDialog) {
                 ChangeTableDialog(
@@ -162,7 +173,41 @@ fun CashierDashboardScreen(
                 )
             }
         }
+
+        // Bunyi + getar setiap ada notifikasi baru
+        val playAlertSound = com.cafe3rasa.kasir.data.rememberAlertSound()
+        LaunchedEffect(state.topAlert?.id) {
+            if (state.topAlert != null) playAlertSound()
+        }
+
+        // Notifikasi pesanan baru / panggilan bantuan: turun dari atas ± 5 detik lalu naik lagi
+        TopAlertBanner(
+            alert = state.topAlert,
+            modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding(),
+            onClick = { alert ->
+                // Ketuk notifikasi pesanan → buka meja yang memesan
+                val table = Regex("Meja (\\w+)").find(alert.subtitle + " " + alert.title)?.groupValues?.get(1)
+                if (table != null) state.openTableFromAlert(table)
+            }
+        )
     }
+}
+
+/** Jam real-time WITA untuk header kasir, mis. "14:05 WITA" */
+@Composable
+private fun rememberWitaClock(): String {
+    fun now(): String {
+        val t = kotlinx.datetime.Clock.System.now().toLocalDateTime(kotlinx.datetime.TimeZone.of("Asia/Makassar"))
+        return "${t.hour.toString().padStart(2, '0')}:${t.minute.toString().padStart(2, '0')} WITA"
+    }
+    var text by remember { mutableStateOf(now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(15_000)
+            text = now()
+        }
+    }
+    return text
 }
 
 /**
@@ -273,6 +318,8 @@ private fun ExpandedDashboardLayout(
                 onToggleOccupancy = { state.toggleOccupancy() },
                 onClearTable = { state.clearTable() },
                 onChangeTable = { state.showChangeTableDialog = true },
+                hasUnpaidOrder = state.hasUnpaidOrder,
+                onCancelOrder = { state.showCancelOrderDialog = true },
                 onIncrementQty = { state.incrementQuantity(it) },
                 onDecrementQty = { state.decrementQuantity(it) }
             )
@@ -370,6 +417,8 @@ private fun MediumDashboardLayout(
                 onToggleOccupancy = { state.toggleOccupancy() },
                 onClearTable = { state.clearTable() },
                 onChangeTable = { state.showChangeTableDialog = true },
+                hasUnpaidOrder = state.hasUnpaidOrder,
+                onCancelOrder = { state.showCancelOrderDialog = true },
                 onIncrementQty = { state.incrementQuantity(it) },
                 onDecrementQty = { state.decrementQuantity(it) }
             )
@@ -527,6 +576,8 @@ private fun CompactDashboardLayout(
                         onToggleOccupancy = { state.toggleOccupancy() },
                         onClearTable = { state.clearTable() },
                         onChangeTable = { state.showChangeTableDialog = true },
+                        hasUnpaidOrder = state.hasUnpaidOrder,
+                        onCancelOrder = { state.showCancelOrderDialog = true },
                         onIncrementQty = { state.incrementQuantity(it) },
                         onDecrementQty = { state.decrementQuantity(it) }
                     )
@@ -570,4 +621,40 @@ private fun PreviewDashboardHP() {
     com.cafe3rasa.kasir.theme.KasirCafeTheme {
         CashierDashboardScreen()
     }
+}
+
+/** Konfirmasi sebelum membatalkan pesanan (tidak bisa dikembalikan) */
+@Composable
+private fun CancelOrderDialog(tableNumber: String, summary: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = KasirColors.Surface,
+        title = {
+            Text("Batalkan pesanan Meja $tableNumber?", fontWeight = FontWeight.Bold, fontSize = 17.sp, color = KasirColors.TextPrimary)
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (summary.isNotBlank()) {
+                    Text(summary, fontWeight = FontWeight.Bold, fontSize = 13.5.sp, color = KasirColors.AccentRust)
+                }
+                Text(
+                    "Pesanan akan ditandai DIBATALKAN, tidak dihitung di laporan pendapatan, dan meja dikosongkan. " +
+                        "Pelanggan di meja ini juga mendapat pemberitahuan. Tindakan ini tidak bisa dibatalkan.",
+                    fontSize = 13.sp, lineHeight = 18.sp, color = KasirColors.TextSecondary
+                )
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.Button(
+                onClick = onConfirm,
+                shape = RoundedCornerShape(9.dp),
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = KasirColors.AccentRust)
+            ) { Text("Ya, Batalkan", fontWeight = FontWeight.Bold, color = androidx.compose.ui.graphics.Color.White) }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss) {
+                Text("Tidak", fontWeight = FontWeight.Bold, color = KasirColors.TextSecondary)
+            }
+        }
+    )
 }

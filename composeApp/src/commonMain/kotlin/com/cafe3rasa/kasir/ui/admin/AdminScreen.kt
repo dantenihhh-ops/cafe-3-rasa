@@ -86,7 +86,7 @@ fun AdminScreen(
                 )
             }
         }
-        SnackbarHost(
+        com.cafe3rasa.kasir.ui.components.AppSnackbarHost(
             hostState = snackbar,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 80.dp)
         )

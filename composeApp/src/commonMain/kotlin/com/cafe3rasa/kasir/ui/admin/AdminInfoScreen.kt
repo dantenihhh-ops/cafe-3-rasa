@@ -379,7 +379,7 @@ private fun HelpCards(compact: Boolean) {
                             .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = "PBL NO. 6",
+                            text = "PNUP PROJECT",
                             fontWeight = FontWeight.Bold,
                             fontSize = 10.sp,
                             color = KasirColors.AccentRust
@@ -412,8 +412,8 @@ private fun HelpCards(compact: Boolean) {
                                     .padding(10.dp)
                             ) {
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Text("Pencipta / Lead Dev", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = KasirColors.TextMuted)
-                                    Text("Maharewa", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = KasirColors.PrimaryTeal)
+                                    Text("Tim Pengembang", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = KasirColors.TextMuted)
+                                    Text("Aldriansyah\nMakmur\nJayadi", fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Bold, color = KasirColors.PrimaryTeal)
                                     Text("Full-Stack Mobile & Web", fontSize = 10.5.sp, color = KasirColors.TextMuted)
                                 }
                             }
@@ -447,9 +447,9 @@ private fun HelpCards(compact: Boolean) {
                                     .padding(10.dp)
                             ) {
                                 Column {
-                                    Text("Pencipta / Lead Developer", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = KasirColors.TextMuted)
-                                    Text("Maharewa", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = KasirColors.PrimaryTeal)
-                                    Text("Full-Stack Mobile & Web Engineer", fontSize = 11.5.sp, color = KasirColors.TextMuted)
+                                    Text("Tim Pengembang", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = KasirColors.TextMuted)
+                                    Text("Aldriansyah · Makmur · Jayadi", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = KasirColors.PrimaryTeal)
+                                    Text("Full-Stack Mobile, Web & Server", fontSize = 11.5.sp, color = KasirColors.TextMuted)
                                 }
                             }
                             Box(
@@ -471,7 +471,7 @@ private fun HelpCards(compact: Boolean) {
 
                     HorizontalDivider(color = KasirColors.BorderLight, thickness = 0.5.dp)
                     Text(
-                        text = "Hak Cipta © 2026 Tiga Rasa by Maharewa",
+                        text = "© 2026 Tiga Rasa by Maharewa · Dikembangkan oleh Aldriansyah, Makmur & Jayadi — Politeknik Negeri Ujung Pandang",
                         fontSize = 10.5.sp,
                         color = KasirColors.TextSubtle
                     )

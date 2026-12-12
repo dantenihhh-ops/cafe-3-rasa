@@ -22,6 +22,8 @@ import com.cafe3rasa.kasir.data.TableStatusBody
 import com.cafe3rasa.kasir.data.UpdateItemBody
 import com.cafe3rasa.kasir.model.*
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -64,6 +66,8 @@ class CashierDashboardState {
     private var pollingJob: Job? = null
     private var refreshJob: Job? = null
     private var started = false
+    private var lastLoadedAt = 0L          // waktu (ms) data terakhir selesai dimuat
+    private var refreshPending = false     // ada event masuk saat sedang memuat -> muat sekali lagi
     private var messageCounter = 0L
 
     // ─── Status koneksi & pemuatan ────────────────────────────────────────
@@ -78,6 +82,9 @@ class CashierDashboardState {
     var isBusy by mutableStateOf(false)
         private set
     var message by mutableStateOf<UiMessage?>(null)
+        private set
+    /** Notifikasi atas layar: pesanan baru / panggilan bantuan */
+    var topAlert by mutableStateOf<com.cafe3rasa.kasir.ui.components.TopAlert?>(null)
         private set
 
     // ─── Pilihan & filter UI ──────────────────────────────────────────────
@@ -100,6 +107,8 @@ class CashierDashboardState {
         private set
     var mobileTab by mutableStateOf(MobileNavigationTab.TABLE_MAP)
     var showChangeTableDialog by mutableStateOf(false)
+    /** Dialog konfirmasi "Batalkan Pesanan" */
+    var showCancelOrderDialog by mutableStateOf(false)
 
     // ─── Data dari server ─────────────────────────────────────────────────
     val tables = mutableStateListOf<TableModel>()
@@ -163,8 +172,17 @@ class CashierDashboardState {
             onEvent = { event, tableNumber ->
                 scope.launch {
                     when (event) {
-                        "new_order" -> notify("Pesanan baru masuk dari Meja ${tableNumber ?: "-"}")
-                        "call_waiter" -> notify("Meja ${tableNumber ?: "-"} memanggil bantuan")
+                        "new_order" -> showTopAlert(
+                            com.cafe3rasa.kasir.ui.components.TopAlertType.PESANAN_BARU,
+                            "Pesanan baru masuk!",
+                            "Meja ${tableNumber ?: "-"} · ketuk untuk melihat"
+                        )
+                        "call_waiter" -> showTopAlert(
+                            com.cafe3rasa.kasir.ui.components.TopAlertType.BANTUAN,
+                            "Meja ${tableNumber ?: "-"} memanggil bantuan",
+                            "Lihat di daftar permintaan meja"
+                        )
+                        "menu_changed" -> runCatching { loadMenu() }
                     }
                     scheduleRefresh()
                 }
@@ -205,6 +223,10 @@ class CashierDashboardState {
             if (showIndicator) isRefreshing = true
             try {
                 loadAll()
+                if (refreshPending) {
+                    refreshPending = false
+                    loadAll()
+                }
                 loadError = null
             } catch (e: ApiException) {
                 loadError = e.message
@@ -218,17 +240,28 @@ class CashierDashboardState {
     }
 
     /** Gabungkan beberapa event real-time yang datang beruntun menjadi satu kali muat ulang */
+    private var scheduledJob: Job? = null
     private fun scheduleRefresh() {
-        scope.launch {
-            delay(300)
+        if (scheduledJob?.isActive == true) return
+        scheduledJob = scope.launch {
+            delay(400)
+            // Data baru saja dimuat (mis. setelah aksi kasir sendiri) -> tidak perlu muat ulang lagi
+            if (nowMs() - lastLoadedAt < 1_500) return@launch
             refresh(showIndicator = false)
         }
     }
 
-    private suspend fun loadAll() {
-        val tableList: List<TableDto> = ApiClient.get("tables")
-        val requestList: List<ServiceRequestDto> = ApiClient.get("requests")
-        if (menuCatalog.isEmpty() || !isLoadedOnce) loadMenu()
+    private fun nowMs(): Long = Clock.System.now().toEpochMilliseconds()
+
+    private suspend fun loadAll() = coroutineScope {
+        // Ambil meja, permintaan (& menu saat pertama kali) secara BERSAMAAN, bukan satu per satu
+        val tablesAsync = async { ApiClient.get<List<TableDto>>("tables") }
+        val requestsAsync = async { ApiClient.get<List<ServiceRequestDto>>("requests") }
+        val menuAsync = if (menuCatalog.isEmpty()) async { ApiClient.get<List<MenuDto>>("menu") } else null
+
+        val tableList = tablesAsync.await()
+        val requestList = requestsAsync.await()
+        menuAsync?.await()?.let { menus -> menuCatalog.setAll(menus.map { it.toModel() }) }
 
         tableDtos = tableList
         requestDtos = requestList
@@ -243,9 +276,11 @@ class CashierDashboardState {
             firstActive?.let { selectedTableNumber = it.number }
         }
         isLoadedOnce = true
+        lastLoadedAt = nowMs()
         syncSelectedTable()
     }
 
+    /** Muat ulang daftar menu (dipanggil saat admin/kasir mengubah menu) */
     private suspend fun loadMenu() {
         val menus: List<MenuDto> = ApiClient.get("menu")
         menuCatalog.setAll(menus.map { it.toModel() })
@@ -268,6 +303,13 @@ class CashierDashboardState {
     fun selectTable(number: String) {
         selectedTableNumber = number
         syncSelectedTable()
+    }
+
+    /** Dari notifikasi atas: buka meja yang memesan (di HP langsung ke tab Pesanan Meja) */
+    fun openTableFromAlert(number: String) {
+        if (tableDtos.none { it.number == number }) return
+        selectTable(number)
+        mobileTab = MobileNavigationTab.ORDER_DETAIL
     }
 
     /** Konfirmasi pesanan baru → dikirim ke dapur, meja jadi "Belum Bayar" */
@@ -396,8 +438,34 @@ class CashierDashboardState {
     /** Kosongkan meja (server menolak jika belum lunas) */
     fun clearTable() {
         val table = tableDtos.firstOrNull { it.number == selectedTableNumber } ?: return
+        // Masih ada pesanan belum lunas → tawarkan pembatalan dulu (meja tidak bisa dikosongkan begitu saja)
+        if (hasUnpaidOrder) {
+            showCancelOrderDialog = true
+            return
+        }
         runAction("Meja ${table.number} telah dikosongkan") {
             ApiClient.postEmpty<TableDto>("tables/${table.id}/clear")
+        }
+    }
+
+    /** Meja terpilih punya pesanan aktif yang belum dibayar (boleh dibatalkan) */
+    val hasUnpaidOrder: Boolean
+        get() = selectedOrder?.let { it.paymentBillStatus != "LUNAS" && it.status != "DIBATALKAN" } == true
+
+    /** Info pesanan untuk dialog pembatalan, mis. "ORD-20261126-003 · 2 item · Rp 45.000" */
+    val cancelOrderSummary: String
+        get() = selectedOrder?.let { "${it.orderNumber} · ${it.itemCount} item · ${formatRupiah(it.total)}" } ?: ""
+
+    /** Batalkan pesanan meja terpilih (hanya yang belum lunas). Meja otomatis dikosongkan. */
+    fun cancelSelectedOrder() {
+        showCancelOrderDialog = false
+        val order = selectedOrder ?: return notify("Meja $selectedTableNumber tidak punya pesanan")
+        if (order.paymentBillStatus == "LUNAS") {
+            return notify("Pesanan yang sudah lunas tidak bisa dibatalkan")
+        }
+        val table = selectedTableNumber
+        runAction("Pesanan Meja $table dibatalkan, meja dikosongkan") {
+            ApiClient.patchEmpty<OrderDto>("orders/${order.id}/cancel")
         }
     }
 
@@ -483,12 +551,21 @@ class CashierDashboardState {
         }
     }
 
+    private var alertCounter = 0L
+
+    private fun showTopAlert(type: com.cafe3rasa.kasir.ui.components.TopAlertType, title: String, subtitle: String) {
+        alertCounter++
+        topAlert = com.cafe3rasa.kasir.ui.components.TopAlert(alertCounter, type, title, subtitle)
+    }
+
     private fun notify(text: String) {
         messageCounter++
         message = UiMessage(messageCounter, text)
     }
 
+    /** Ganti isi list hanya jika berubah, agar UI tidak digambar ulang tanpa perlu */
     private fun <T> MutableList<T>.setAll(items: List<T>) {
+        if (this == items) return
         clear()
         addAll(items)
     }
