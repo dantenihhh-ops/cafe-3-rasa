@@ -67,9 +67,13 @@ object ApiClient {
     // ─── Alamat server ────────────────────────────────────────────────────
 
     /** Alamat server tersimpan, mis. "http://192.168.43.120:5000" (kosong jika belum diatur) */
-    var serverUrl: String
-        get() = storageGet(KEY_SERVER_URL) ?: defaultServerUrl
-        set(value) = storagePut(KEY_SERVER_URL, normalizeServerUrl(value).ifBlank { null })
+    const val serverUrl = "https://kelompok7.tkj3a.my.id"
+
+    init {
+        val old = storageGet(KEY_SERVER_URL)?.trim()?.trimEnd('/')?.lowercase()
+        if (old != serverUrl && old != "$serverUrl:443") storagePut(KEY_TOKEN, null)
+        storagePut(KEY_SERVER_URL, serverUrl)
+    }
 
     val isServerConfigured: Boolean get() = serverUrl.isNotBlank()
 

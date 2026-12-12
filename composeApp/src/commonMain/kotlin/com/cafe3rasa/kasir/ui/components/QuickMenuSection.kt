@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.cafe3rasa.kasir.ui.tourTarget
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.boundsInWindow
@@ -91,7 +92,7 @@ fun QuickMenuSection(
 
             // Search Bar Input
             Row(
-                modifier = Modifier
+                modifier = Modifier.tourTarget("menu-search")
                     .fillMaxWidth()
                     .height(38.dp)
                     .clip(RoundedCornerShape(8.dp))
@@ -142,7 +143,7 @@ fun QuickMenuSection(
 
             // Category Chips Row (Makanan, Minuman, Camilan)
             Row(
-                modifier = Modifier
+                modifier = Modifier.tourTarget("menu-category")
                     .fillMaxWidth()
                     .horizontalScroll(categoryScrollState),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -178,7 +179,7 @@ fun QuickMenuSection(
 
             // Filter Tag Opsional Row (Best Seller, Terlaris, Rekomendasi)
             Row(
-                modifier = Modifier
+                modifier = Modifier.tourTarget("menu-tags")
                     .fillMaxWidth()
                     .horizontalScroll(tagScrollState),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),

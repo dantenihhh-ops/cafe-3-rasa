@@ -179,6 +179,7 @@ fun CashierHeader(
             }
 
             // Settings Dropdown Kasir (Dashboard + Menu + Logout)
+            com.cafe3rasa.kasir.ui.StaffInfoButton(isCompact)
             KasirSettingsDropdown(
                 onLogout = onLogout,
                 onOpenMenu = onOpenMenu,

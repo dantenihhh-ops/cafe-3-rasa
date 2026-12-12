@@ -18,6 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.cafe3rasa.kasir.ui.tourTarget
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -65,6 +66,7 @@ fun MejaScreen(store: AdminStore, compact: Boolean = false) {
             CardTitle(
                 "Daftar Meja",
                 Icons.Default.People,
+                modifier = Modifier.tourTarget("table-list"),
                 trailing = if (compact) "Ketuk untuk lihat QR" else "Pilih kartu meja untuk melihat QR-nya"
             )
             Spacer(Modifier.height(14.dp))
@@ -188,7 +190,7 @@ private fun AddTableCard(store: AdminStore, onAdded: (Int) -> Unit) {
     var error by rememberSaveable { mutableStateOf<String?>(null) }
 
     AdminCard {
-        CardTitle("Tambah Meja Baru", Icons.Default.Add)
+        CardTitle("Tambah Meja Baru", Icons.Default.Add, modifier = Modifier.tourTarget("table-add"))
         Spacer(Modifier.height(12.dp))
         FormLabel("Nomor Meja")
         FormField(no, { v -> no = v.filter { it.isDigit() }.take(3); error = null }, "contoh: 09", numeric = true)
@@ -235,7 +237,7 @@ private fun QrPreviewCard(t: DiningTable) {
     val uriHandler = LocalUriHandler.current
     AdminCard {
         Row {
-            Text("Preview Cetak QR", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = KasirColors.TextPrimary, modifier = Modifier.weight(1f))
+            Text("Preview Cetak QR", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = KasirColors.TextPrimary, modifier = Modifier.weight(1f).tourTarget("qr-preview"))
             Text("Ukuran A6", fontSize = 12.sp, color = KasirColors.TextMuted)
         }
         Spacer(Modifier.height(12.dp))
@@ -280,7 +282,7 @@ private fun QrPreviewCard(t: DiningTable) {
                 onClick = { runCatching { uriHandler.openUri(serverAssetUrl("api/qr/$no.png?download=1")) } },
                 shape = RoundedCornerShape(9.dp),
                 border = BorderStroke(1.dp, KasirColors.BorderLight),
-                modifier = Modifier.weight(1f).height(40.dp)
+                modifier = Modifier.weight(1f).height(40.dp).tourTarget("qr-download")
             ) {
                 Icon(Icons.Default.Download, null, tint = KasirColors.TextPrimary, modifier = Modifier.size(15.dp))
                 Spacer(Modifier.width(6.dp))
@@ -290,7 +292,7 @@ private fun QrPreviewCard(t: DiningTable) {
                 onClick = { runCatching { uriHandler.openUri(serverAssetUrl("qr.html?meja=$no")) } },
                 shape = RoundedCornerShape(9.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = KasirColors.AccentRust),
-                modifier = Modifier.weight(1f).height(40.dp)
+                modifier = Modifier.weight(1f).height(40.dp).tourTarget("qr-print")
             ) {
                 Icon(Icons.Default.Print, null, modifier = Modifier.size(15.dp))
                 Spacer(Modifier.width(6.dp))

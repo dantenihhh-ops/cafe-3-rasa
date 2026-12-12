@@ -28,7 +28,7 @@ private fun screenFor(user: UserAccount) = when (user.role) {
 }
 
 @Composable
-fun App() {
+fun App(version: String = "1.1.0") {
     var screen by remember { mutableStateOf(AppScreen.SPLASH) }
     var currentUser by remember { mutableStateOf<UserAccount?>(null) }
     val admin = remember { AdminPanelState() }
@@ -72,6 +72,11 @@ fun App() {
     }
 
     KasirCafeTheme {
+        com.cafe3rasa.kasir.ui.StaffGuideHost(when (screen) {
+            AppScreen.ADMIN -> UserRole.ADMIN
+            AppScreen.KASIR -> UserRole.KASIR
+            else -> null
+        }, version) {
         when (screen) {
 
             // ── 1. Splash ──────────────────────────────────────────────────────
@@ -104,6 +109,8 @@ fun App() {
                 currentUser = currentUser,
                 onLogout = logout
             )
+        }
+
         }
 
         // Auto-navigasi ke panel admin setelah login admin berhasil

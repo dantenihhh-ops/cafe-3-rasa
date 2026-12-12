@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.cafe3rasa.kasir.ui.tourTarget
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -65,6 +66,7 @@ fun PaymentSummaryBar(
             ) {
                 Text(
                     text = "Tinjau pembayaran",
+                    modifier = Modifier.tourTarget("pay"),
                     style = KasirTypography.titleMedium.copy(
                         fontSize = if (isCompact) 13.sp else 14.5.sp,
                         fontWeight = FontWeight.Bold,

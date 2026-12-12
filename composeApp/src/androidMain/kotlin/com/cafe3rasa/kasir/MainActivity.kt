@@ -12,8 +12,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // Siapkan SharedPreferences untuk sesi login & alamat server
         AndroidStorage.init(applicationContext)
+        val version = packageManager.getPackageInfo(packageName, 0).versionName.orEmpty()
         setContent {
-            App()
+            App(version)
         }
     }
 }

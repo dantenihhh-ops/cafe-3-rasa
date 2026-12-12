@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.cafe3rasa.kasir.ui.tourTarget
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -150,6 +151,7 @@ fun AdminHeader(
             }
 
             // ── Tombol Keluar (Cukup Tombol Keluar Saja Tanpa Avatar Bundar) ──
+            com.cafe3rasa.kasir.ui.StaffInfoButton(compact)
             Surface(
                 onClick = { showLogoutDialog = true },
                 color = KasirColors.SurfaceLight,
@@ -203,7 +205,7 @@ fun AdminBottomNav(
                     icon = tab.icon,
                     color = if (active) KasirColors.PrimaryTeal else KasirColors.TextMuted,
                     active = active,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).tourTarget(tab.name),
                     compact = compact,
                     onClick = { onSelect(tab) }
                 )
@@ -277,9 +279,10 @@ fun CardTitle(
     text: String,
     icon: ImageVector,
     iconTint: Color = KasirColors.PrimaryTeal,
-    trailing: String? = null
+    trailing: String? = null,
+    modifier: Modifier = Modifier
 ) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Icon(
             imageVector = icon,
             contentDescription = null,

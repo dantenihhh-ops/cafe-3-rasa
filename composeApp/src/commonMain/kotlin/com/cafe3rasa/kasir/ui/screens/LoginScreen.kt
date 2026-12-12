@@ -64,8 +64,6 @@ fun LoginScreen(
     var visible      by remember { mutableStateOf(false) }
 
     // Alamat server backend (tersimpan di HP, cukup diatur sekali)
-    var serverUrl        by remember { mutableStateOf(ApiClient.serverUrl) }
-    var showServerDialog by remember { mutableStateOf(false) }
 
     val focusManager = LocalFocusManager.current
     val scrollState  = rememberScrollState()
@@ -74,17 +72,12 @@ fun LoginScreen(
     LaunchedEffect(Unit) {
         visible = true
         // Pertama kali dibuka di HP: alamat server belum ada -> langsung minta diatur
-        if (serverUrl.isBlank()) showServerDialog = true
     }
 
     val doLogin: () -> Unit = doLogin@{
         if (isLoading) return@doLogin
         errorMsg = null
         when {
-            serverUrl.isBlank() -> {
-                errorMsg = "Atur alamat server terlebih dahulu."
-                showServerDialog = true
-            }
             username.isBlank() || password.isBlank() ->
                 errorMsg = "Username dan password wajib diisi."
             else -> {
@@ -106,18 +99,6 @@ fun LoginScreen(
         }
     }
 
-    if (showServerDialog) {
-        ServerSettingsDialog(
-            initialUrl = serverUrl,
-            onDismiss = { showServerDialog = false },
-            onSave = { newUrl ->
-                ApiClient.serverUrl = newUrl
-                serverUrl = ApiClient.serverUrl
-                showServerDialog = false
-                errorMsg = null
-            }
-        )
-    }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -375,29 +356,6 @@ fun LoginScreen(
                 Spacer(Modifier.height(18.dp))
 
                 // ── Info & pengaturan alamat server ──
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { showServerDialog = true }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Settings,
-                        contentDescription = null,
-                        tint = KasirColors.TextMuted,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = if (serverUrl.isBlank()) "Atur Server"
-                               else "Server: ${serverUrl.removePrefix("http://").removePrefix("https://")}",
-                        fontSize = 12.5.sp,
-                        fontFamily = FontFamily.SansSerif,
-                        color = if (serverUrl.isBlank()) KasirColors.AccentRust else KasirColors.TextMuted,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
             }
         }
     }
