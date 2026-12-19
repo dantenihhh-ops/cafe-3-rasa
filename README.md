@@ -6,7 +6,7 @@
 ![Web: HTML, CSS & JavaScript](https://img.shields.io/badge/Web-HTML%2FCSS%2FJS-E34F26?style=flat-square)
 ![Backend: TypeScript & Express](https://img.shields.io/badge/Backend-TypeScript%20%26%20Express-3178C6?style=flat-square&logo=typescript&logoColor=white)
 
-> Di **Cafe 3 Rasa by Maharewa**, pelanggan memesan dari meja lewat QR. Pesanan masuk ke aplikasi kasir, dan setelah dibayar, penjualannya tercatat di laporan admin.
+> Di **Cafe 3 Rasa by Maharewa**, pelanggan memesan dari meja lewat QR. Pesanan masuk ke aplikasi kasir secara real-time, pelanggan menerima pembaruan status kiriman, dan setelah dibayar, penjualannya tercatat di laporan admin.
 
 ---
 
@@ -20,9 +20,11 @@
 
 ## ✨ Fitur
 
-- **🛒 Pelanggan** — Lihat menu dan foto tanpa login. Setelah meja tervalidasi, tambahkan pesanan ke keranjang, ikuti statusnya, atau panggil staf dari halaman bantuan.
-- **🧾 Kasir** — Lihat pesanan per meja, konfirmasi item yang dikirim ke dapur, lalu periksa total tagihan sebelum mencatat pembayaran.
+- **🛒 Pelanggan** — Lihat menu dan foto tanpa login. Setelah meja tervalidasi, tambahkan pesanan ke keranjang, ikuti status per kiriman, terima notifikasi saat kiriman siap diantar, atau panggil staf dari halaman bantuan.
+- **🧾 Kasir** — Tinjau pesanan per meja dan konfirmasi item yang masuk ke dapur. Tandai **Siap diantar** saat kiriman siap, lalu **Disajikan** setelah sampai di meja. Periksa tagihan sebelum mencatat pembayaran.
 - **📊 Admin** — Kelola foto dan ketersediaan produk, akun staf, serta QR meja. Buka **Laporan** untuk melihat penjualan per periode, membaca ulasan pelanggan, atau mengunduh CSV.
+- **🔔 Notifikasi real-time** — Kasir mendapat pemberitahuan beserta nomor meja saat ada pesanan baru atau panggilan bantuan. Pelanggan melihat pemberitahuan saat pesanan siap diantar atau dibatalkan. Bunyi dan getaran mengikuti dukungan perangkat dan pengaturan browser.
+- **📖 Onboarding** — Panduan singkat untuk alur kasir dan admin yang dapat dilewati atau diputar ulang, serta halaman **Info Aplikasi**.
 
 ---
 
@@ -49,7 +51,7 @@ Live Server tidak diperlukan dan **bukan pengganti backend**. Untuk HP fisik, gu
 
 - **Desktop:** gunakan JDK 21 dan jalankan `./gradlew :composeApp:run` dari root repositori (`.\gradlew.bat :composeApp:run` di PowerShell).
 - **Android:** gunakan Android Studio dengan Android SDK 34. Pilih modul `composeApp`, lalu jalankan di perangkat atau emulator.
-- Di layar login, arahkan **Atur Server** ke alamat backend tanpa `/api`, lalu masuk dengan akun kasir atau admin lab. Di desktop pada laptop yang sama gunakan `http://127.0.0.1:5010`; pada Android Emulator standar gunakan `http://10.0.2.2:5010` untuk menjangkau laptop. Pada HP fisik gunakan alamat LAN seperti di atas.
+- **APK staf** terhubung ke server Kelompok 7 tanpa menu **Atur Server**. Menjalankan backend lokal tidak mengalihkan koneksi APK. Untuk menguji pesanan, gunakan build yang terhubung ke backend lab yang sama dengan web pelanggan.
 
 ---
 
@@ -72,4 +74,12 @@ Tes backend membuat data uji dan membutuhkan API lab aktif di `127.0.0.1:5010`. 
 
 ---
 
-© 2026 **Cafe 3 Rasa by Maharewa** · Proyek Belajar Lapangan (PBL).
+## 📌 Status Project
+
+Tahap **Project Based Learning (PjBL)** sudah selesai. Tim telah mempresentasikan sistem kepada dosen dan menunggu masukan dari **Cafe 3 Rasa by Maharewa** untuk menentukan pengembangan berikutnya.
+
+> Fitur notifikasi terbaru masuk ke `main` setelah [rilis v1.1.0](https://github.com/dantenihhh-ops/cafe-3-rasa/releases/tag/v1.1.0).
+
+---
+
+© 2026 **Cafe 3 Rasa by Maharewa** · PjBL Politeknik Negeri Ujung Pandang.
